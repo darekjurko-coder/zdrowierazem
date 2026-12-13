@@ -210,6 +210,10 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .purchase-grid [aria-pressed=true]{outline:2px solid #4254c5;outline-offset:-2px}
 .purchase-grid [aria-current=date]{text-decoration:underline}
 .purchase-legend,.purchase-summary{font-size:.85rem}.purchase-legend{color:var(--muted)}
+.info-purchases summary{cursor:pointer;font-weight:750;color:#253673}
+.info-purchases[open] summary{margin-bottom:10px}
+.purchase-entry .actions{align-items:flex-end}
+.purchase-entry input{max-width:145px}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -570,8 +574,10 @@ function purchaseCalendar(med) {
     '<button type="button" data-purchase-step="1" aria-label="Następny ' + (yearView ? 'rok' : 'miesiąc') +
     '"' + (year >= Number(today.slice(0,4)) && (yearView || selectedMonth === 12) ? ' disabled' : '') + '>›</button>' +
     '<button type="button" data-purchase-year aria-pressed="' + yearView + '">' + (yearView ? 'Pokaż miesiąc' : 'Pokaż cały rok') + '</button></div>';
-  const details = day ? '<p class="purchase-summary" role="status"><strong>' + calendarFormat.format(new Date(day + 'T12:00:00')) + '</strong> · ' +
-    (byDay.has(day) ? 'Kupione opakowania: ' + byDay.get(day) : 'Brak wpisów o zakupie') + '</p>' : '';
+  const details = day ? '<div class="purchase-entry"><p class="purchase-summary"><strong>' + calendarFormat.format(new Date(day + 'T12:00:00')) + '</strong> · ' +
+    (byDay.has(day) ? 'Zapisane opakowania: ' + byDay.get(day) : 'Brak wpisów o zakupie') + '</p>' +
+    '<div class="actions"><label>Liczba opakowań<input data-purchase-quantity type="number" inputmode="numeric" min="1" max="10000" step="1" required></label>' +
+    '<button type="button" class="primary" data-save-purchase>Zapisz zakup</button></div><p data-purchase-status role="status"></p></div>' : '';
   return nav + '<div class="' + (yearView ? 'purchase-year' : 'purchase-single') + '">' +
     (yearView ? months.map(monthGrid).join('') : monthGrid(months[selectedMonth-1])) + '</div>' +
     '<p class="purchase-legend">Podświetlone dni oznaczają zakup.</p>' + details;
@@ -579,11 +585,9 @@ function purchaseCalendar(med) {
 function detailsFields(med, id) {
   const notes = med.notes || {};
   const heading = 'Informacje o leku ' + escapeHtml(med.name);
-  const purchaseTable = '<section class="info-purchases"><h3>Zakupy leku</h3>' +
+  const purchaseTable = '<details class="info-purchases"><summary>Zakupy leku</summary>' +
     '<div data-purchase-calendar>' + purchaseCalendar(med) + '</div>' +
-    '<div class="info-fields"><label>Data nowego zakupu<input data-info-field="purchaseDate" type="date" max="' + localDay() + '"></label>' +
-    '<label>Kupione opakowania<input data-info-field="purchaseBoxes" type="number" min="1" max="10000" step="1"></label></div>' +
-    '<p class="muted">Wpis zakupu zapisuje się w historii. Stan opakowań zmienisz przez „Edytuj”.</p></section>';
+    '<p class="muted">Zapis zakupu uzupełnia historię. Stan opakowań zmienisz przez „Edytuj”.</p></details>';
   return '<section class="info-editor" aria-label="' + heading + '" data-info-editor="' + id + '">' +
     '<h3>' + heading + '</h3><div class="info-fields">' +
     '<label>Na co przyjmujesz lek<input data-info-field="purpose" maxlength="160" value="' + escapeHtml(med.purpose || '') + '"></label>' +
@@ -974,6 +978,28 @@ view.addEventListener('submit', event => {
 view.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button) return;
+  if ('savePurchase' in button.dataset) {
+    const panel = button.closest('[data-info-editor]');
+    const calendar = button.closest('[data-purchase-calendar]');
+    const id = panel.dataset.infoEditor;
+    const date = purchaseCalendarState(id).day;
+    const field = calendar.querySelector('[data-purchase-quantity]');
+    const boxes = field.valueAsNumber;
+    if (!isPurchaseDate(date) || date > localDay() || !Number.isInteger(boxes) || boxes < 1 || boxes > 10000) {
+      calendar.querySelector('[data-purchase-status]').textContent = 'Wpisz liczbę opakowań od 1 do 10 000.';
+      field.focus();
+      return;
+    }
+    const updated = state.meds.find(med => med.id === id);
+    if (!updated) return;
+    const med = {...updated,purchases:[...(updated.purchases || []),{date,boxes}]};
+    save({...state,meds:state.meds.map(item => item.id === id ? med : item)});
+    calendar.innerHTML = purchaseCalendar(med);
+    calendar.querySelector('[data-purchase-status]').textContent = storageNotice.hidden ?
+      'Zapisano zakup.' : 'Dodano zakup. Pobierz kopię, aby zachować zmianę.';
+    calendar.querySelector('[data-purchase-day="' + date + '"]')?.focus();
+    return;
+  }
   if ('purchaseStep' in button.dataset || 'purchaseYear' in button.dataset || 'purchaseDay' in button.dataset) {
     const panel = button.closest('[data-info-editor]');
     const med = state.meds.find(item => item.id === panel.dataset.infoEditor);
@@ -985,8 +1011,7 @@ view.addEventListener('click', async event => {
       selection.day = button.dataset.purchaseDay;
       selection.month = selection.day.slice(0,7);
       selection.yearView = false;
-      panel.querySelector('[data-info-field="purchaseDate"]').value = selection.day;
-      focus = '[data-purchase-day="' + selection.day + '"]';
+      focus = '[data-purchase-quantity]';
     } else if ('purchaseYear' in button.dataset) {
       selection.yearView = !selection.yearView;
     } else {
@@ -1016,24 +1041,7 @@ view.addEventListener('click', async event => {
     const value = field => panel.querySelector('[data-info-field="' + field + '"]').value.trim();
     const purpose = value('purpose');
     const notes = {started:value('started'),instructions:value('instructions'),questions:value('questions'),leaflet:value('leaflet')};
-    const boxesText = value('purchaseBoxes');
-    const date = boxesText ? value('purchaseDate') : '';
-    const boxes = Number(boxesText);
-    if ((date || boxesText) && (!isPurchaseDate(date) || date > localDay() ||
-        !Number.isSafeInteger(boxes) || boxes < 1 || boxes > 10000)) {
-      panel.querySelector('[data-info-status]').textContent = 'Wpisz datę zakupu i liczbę pełnych opakowań. Data nie może być późniejsza niż dzisiaj.';
-      return;
-    }
-    const meds = state.meds.map(med => {
-      if (med.id !== id) return med;
-      return date ? {...med,purpose,notes,purchases:[...(med.purchases || []),{date,boxes}]} : {...med,purpose,notes};
-    });
-    if (date) {
-      const selection = purchaseCalendarState(id);
-      selection.day = date;
-      selection.month = date.slice(0,7);
-      selection.yearView = false;
-    }
+    const meds = state.meds.map(med => med.id === id ? {...med,purpose,notes} : med);
     save({...state,meds});
     render();
     const currentPanel = document.getElementById('med-info-' + id);
