@@ -194,13 +194,10 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .info-leaflet textarea{min-height:145px}
 .info-fields input,.info-fields textarea,.info-leaflet textarea{font-weight:400}
 @media(max-width:590px){.info-fields{grid-template-columns:1fr}}
-.calendar-toolbar{margin-bottom:12px}
-.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
-.calendar-grid>span{font-size:.875rem;color:var(--muted)}
-.calendar-day{min-height:44px;padding:4px}
-.calendar-day small{display:block;color:inherit;font-size:.75rem}
-.calendar-day[aria-current=date]{border-color:#6179d5}
-.calendar-day[aria-pressed=true]{background:#e8edff;border-color:#5366d8;color:#203e9c}
+.info-purchases{margin:14px 0;padding:13px;border:1px solid var(--line);border-radius:11px;background:#f8faff}
+.info-purchases table{min-width:0;margin-bottom:9px}
+.info-purchases .muted{margin:8px 0 0}
+.day-consumption{margin-top:5px;color:var(--muted);font-size:.875rem}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -220,7 +217,6 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 <nav aria-label="Widoki">
 <button data-view="prepare"><span aria-hidden="true">▤</span>Naszykuj lekarstwa</button>
 <button data-view="today"><span aria-hidden="true">◷</span>Dzisiaj</button>
-<button data-view="calendar"><span aria-hidden="true">▦</span>Kalendarz</button>
 <button data-view="meds"><span aria-hidden="true">▱</span>Moje leki</button>
 <button data-view="request"><span aria-hidden="true">✉</span>Prośba o receptę</button>
 <button data-view="more"><span aria-hidden="true">♡</span>Pomiary i opieka</button>
@@ -313,7 +309,6 @@ let prepIndex = 0;
 let touchStart = null;
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 const localDay = (date = new Date()) => date.toLocaleDateString('sv-SE');
-let calendarDate = localDay();
 const calendarFormat = new Intl.DateTimeFormat('pl-PL',{dateStyle:'long'});
 const calendarMonth = new Intl.DateTimeFormat('pl-PL',{month:'long',year:'numeric'});
 const strength = med => escapeHtml(typeof med.mg === 'number' ? med.mg + ' mg' : med.mg);
@@ -362,6 +357,9 @@ function save(next) {
   state = next;
   return true;
 }
+function isPurchaseDate(date) {
+  return typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date));
+}
 function validBackup(data) {
   const validNumber = value => Number.isSafeInteger(value) && value >= 0;
   if (!data || !Array.isArray(data.meds) || typeof data.clinic !== 'string' ||
@@ -380,6 +378,8 @@ function validBackup(data) {
     if (med.notes !== undefined && (!med.notes || Array.isArray(med.notes) ||
         typeof med.notes !== 'object' ||
         (['started','instructions','questions'].some(field => typeof med.notes[field] !== 'string') || (med.notes.leaflet !== undefined && typeof med.notes.leaflet !== 'string')))) return false;
+    if (med.purchases !== undefined && (!Array.isArray(med.purchases) || !med.purchases.every(item =>
+        item && isPurchaseDate(item.date) && validNumber(item.boxes) && item.boxes > 0))) return false;
     ids.add(med.id);
   }
   if (data.deductions !== undefined && (!data.deductions || typeof data.deductions !== 'object' ||
@@ -522,19 +522,35 @@ const openMedicineInfo = new Set();
 function detailsFields(med, id) {
   const notes = med.notes || {};
   const heading = 'Informacje o leku ' + escapeHtml(med.name);
+  const purchases = (med.purchases || []).slice().sort((a,b) => b.date.localeCompare(a.date)).map(item =>
+    '<tr><td>' + calendarFormat.format(new Date(item.date + 'T12:00:00')) + '</td><td>' + item.boxes + '</td></tr>').join('');
+  const purchaseTable = '<section class="info-purchases"><h3>Zakupy leku</h3>' +
+    (purchases ? '<table aria-label="Historia zakupów"><thead><tr><th scope="col">Data zakupu</th><th scope="col">Opakowania</th></tr></thead><tbody>' + purchases + '</tbody></table>' : '') +
+    '<div class="info-fields"><label>Data zakupu<input data-info-field="purchaseDate" type="date" max="' + localDay() + '"></label>' +
+    '<label>Kupione opakowania<input data-info-field="purchaseBoxes" type="number" min="1" max="10000" step="1"></label></div>' +
+    '<p class="muted">Wpis zakupu zapisuje się w historii. Stan opakowań zmienisz przez „Edytuj”.</p></section>';
   return '<section class="info-editor" aria-label="' + heading + '" data-info-editor="' + id + '">' +
     '<h3>' + heading + '</h3><div class="info-fields">' +
     '<label>Na co przyjmujesz lek<input data-info-field="purpose" maxlength="160" value="' + escapeHtml(med.purpose || '') + '"></label>' +
     '<label>Data rozpoczęcia<input data-info-field="started" type="date" value="' + escapeHtml(notes.started || '') + '"></label>' +
     '<label>Zalecenia lekarza<textarea data-info-field="instructions" maxlength="1000">' + escapeHtml(notes.instructions || '') + '</textarea></label>' +
-    '<label>Obserwacje i pytania<textarea data-info-field="questions" maxlength="1000">' + escapeHtml(notes.questions || '') + '</textarea></label></div>' +
+    '<label>Obserwacje i pytania<textarea data-info-field="questions" maxlength="1000">' + escapeHtml(notes.questions || '') + '</textarea></label></div>' + purchaseTable +
     '<div class="info-leaflet"><label>Ulotka / opis leku<textarea data-info-field="leaflet" maxlength="30000" placeholder="Wklej opis lub fragment ulotki leku">' +
     escapeHtml(notes.leaflet || '') + '</textarea></label></div>' +
     '<div class="actions"><button type="button" class="primary" data-save-info="' + id + '">Zapisz informacje</button></div><p data-info-status role="status"></p></section>';
 }
 function renderMedicineTable({today = false, request = false} = {}) {
   const title = request ? 'Prośba o receptę' : today ? 'Dzisiaj · plan leków' : 'Moje leki';
-  const date = new Intl.DateTimeFormat('pl-PL',{dateStyle:'long'}).format(new Date());
+  const todayKey = localDay();
+  const date = today ? new Intl.DateTimeFormat('pl-PL',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date()) : calendarFormat.format(new Date());
+  const month = calendarMonth.format(new Date());
+  const monthly = new Map();
+  if (today) {
+    for (const [day, entries] of Object.entries(state.deductions || {})) {
+      if (!day.startsWith(todayKey.slice(0,7))) continue;
+      for (const entry of entries) monthly.set(entry.id,(monthly.get(entry.id) || 0) + entry.amount);
+    }
+  }
   const options = [30,60,90].map(day => '<option value="' + day + '"' + (day === days ? ' selected' : '') + '>' +
     (day / 30) + (day === 30 ? ' miesiąc' : ' miesiące') + ' (' + day + ' dni)</option>').join('');
   const meds = request && requestMedId ? state.meds.filter(med => med.id === requestMedId) : state.meds;
@@ -571,8 +587,10 @@ function renderMedicineTable({today = false, request = false} = {}) {
     const dosage = (med.dose === null ? 'Dawka do wpisania' : '<strong>' + med.dose + (med.dose === 1 ? ' tabletka' : ' tabl.') + '</strong>') +
       '<br>' + schedule(med);
     const stockDate = /^\d{4}-\d{2}-\d{2}$/.test(med.stockDate || '') ? med.stockDate : '';
+    const consumption = today && !med.draft ? '<div class="day-consumption"><strong>Plan dzienny: ' + daily +
+      ' tabl.</strong><br>Odjęto w tym miesiącu: ' + (monthly.get(med.id) || 0) + ' tabl.</div>' : '';
     const inventory = stock + '<div class="muted">W opakowaniu: ' + med.pack + ' tabl.</div>' +
-      (stockDate ? '<small>Aktualizacja zapasu: <time datetime="' + stockDate + '">' + stockDate + '</time></small>' : '');
+      (stockDate ? '<small>Aktualizacja zapasu: <time datetime="' + stockDate + '">' + stockDate + '</time></small>' : '') + consumption;
     const actions = coverage + '<div class="actions">'
       '<button class="primary" data-order-med="' + id + '"' + (med.draft ? ' disabled' : '') + '>Zamów na 2 miesiące</button>' +
       '<button data-edit="' + id + '">' + (med.draft ? 'Uzupełnij dane' : 'Edytuj') + '</button></div>';
@@ -598,7 +616,7 @@ function renderMedicineTable({today = false, request = false} = {}) {
   return '<section class="panel unified-panel"><div class="top table-toolbar"><div><h2>' + title + '</h2><p class="muted">' + date +
     '</p></div><div class="actions"><label>Okres zamówienia <select id="period">' + options +
     '</select></label><button data-add class="primary">+ Dodaj lek</button></div></div>' +
-    layoutTools + (today ? '<p class="muted">Zapas szacowany według dawkowania. Minione dni rozliczają się automatycznie.</p>' : '') + (rows ? listing : '<p class="empty">Dodaj pierwszy lek, aby ułożyć harmonogram.</p>') +
+    layoutTools + (today ? '<p class="muted"><strong>' + month + '</strong> · Zapas szacowany według dawkowania. Minione dni rozliczają się automatycznie.</p>' : '') + (rows ? listing : '<p class="empty">Dodaj pierwszy lek, aby ułożyć harmonogram.</p>') +
     (!request && rows ? '<div class="actions"><button class="primary" data-open-request>Przygotuj prośbę do przychodni</button></div>' : '') + '</section>';
 }
 // Inventory follows the recorded daily schedule for completed local dates.
@@ -631,41 +649,6 @@ function reconcileStock(today) {
   });
   if (changed) save({...state,meds,deductions});
 }
-function renderCalendar() {
-  const today = localDay();
-  const day = new Date(calendarDate + 'T12:00:00');
-  const first = new Date(day.getFullYear(),day.getMonth(),1,12);
-  const blanks = (first.getDay()+6)%7;
-  const length = new Date(day.getFullYear(),day.getMonth()+1,0,12).getDate();
-  const cells = Array.from({length},(_,index) => {
-    const date = localDay(new Date(day.getFullYear(),day.getMonth(),index+1,12));
-    const count = Object.values(state.taken[date] || {}).flat().length;
-    const deducted = (state.deductions?.[date] || []).length;
-    return '<button type="button" class="calendar-day" data-calendar-date="' + date + '" aria-pressed="' +
-      (date === calendarDate) + '"' + (date === today ? ' aria-current="date"' : '') + ' aria-label="' +
-      calendarFormat.format(new Date(date + 'T12:00:00')) + (count ? ', potwierdzone dawki: ' + count : '') + (deducted ? ', leki odjęte z zapasu: ' + deducted : '') +
-      '">' + (index+1) + (deducted ? '<small>− ' + deducted + '</small>' : '') + (count ? '<small>' + count + ' ✓</small>' : '') + '</button>';
-  }).join('');
-  const entries = Object.entries(state.taken[calendarDate] || {}).flatMap(([id,times]) => {
-    const med = state.meds.find(item => item.id === id);
-    return times.map(time => ({time,name:med?.name || 'Lek usunięty z listy'}));
-  }).sort((a,b) => a.time.localeCompare(b.time));
-  const deductions = state.deductions?.[calendarDate] || [];
-  const deductedList = deductions.length ? '<ul>' + deductions.map(item =>
-    '<li><strong>' + escapeHtml(item.name) + '</strong> — odjęto ' + item.amount + ' tabl. · zapas: ' + item.before + ' → ' + item.after + ' tabl.</li>'
-  ).join('') + '</ul>' : '<p class="muted">Brak zapisanych odjęć dla tego dnia.</p>';
-  view.innerHTML = '<section class="panel"><div class="top calendar-toolbar"><h2>Kalendarz leków</h2><button data-calendar-today>Dzisiaj</button></div>' +
-    '<div class="top calendar-toolbar"><button data-calendar-step="-1" aria-label="Poprzedni miesiąc">‹</button><strong>' +
-    calendarMonth.format(day) + '</strong><button data-calendar-step="1" aria-label="Następny miesiąc">›</button></div>' +
-    '<div class="calendar-grid">' + ['Pn','Wt','Śr','Cz','Pt','So','Nd'].map(label => '<span>' + label + '</span>').join('') +
-    '<span aria-hidden="true"></span>'.repeat(blanks) + cells + '</div></section>' +
-    '<section class="panel"><h3>Odjęto z zapasu · ' + calendarFormat.format(day) + '</h3>' +
-    '<p class="muted">Automatyczne rozliczenie według planu dawkowania.</p>' + deductedList +
-    (entries.length ? '<h3>Wcześniejsze ręczne potwierdzenia</h3>' : '') +
-    (entries.length ? '<ul>' + entries.map(item => '<li>' + escapeHtml(item.time) + ' · ' + escapeHtml(item.name) + '</li>').join('') + '</ul>' :
-      '') +
-    '<button data-calendar-log>Przejdź do dzisiejszego planu</button></section>';
-}
 function render() {
   reconcileStock(localDay());
   document.querySelectorAll('nav button').forEach(button => {
@@ -675,8 +658,6 @@ function render() {
   });
   if (page === 'prepare') {
     renderPreparation();
-  } else if (page === 'calendar') {
-    renderCalendar();
   } else if (page === 'meds' || page === 'today') {
     view.innerHTML = renderMedicineTable({today:page === 'today'});
   } else if (page === 'request') {
@@ -895,6 +876,7 @@ async function saveMedicine() {
   }
   const med = {stockDate:localDay(), stockThrough:localDay(), id:old ? old.id : (globalThis.crypto?.randomUUID?.() || String(Date.now())), name, purpose:data.get('purpose').trim(), times, photo, mg:data.get('mg').trim()};
   if (old?.notes) med.notes = old.notes;
+  if (old?.purchases) med.purchases = old.purchases;
   for (const field of ['dose','pack','boxes']) med[field] = Number(data.get(field));
   med.loose = Number(data.get('loose') || 0);
   const meds = old ? state.meds.map(item => item.id === old.id ? med : item) : [...state.meds,med];
@@ -927,21 +909,6 @@ view.addEventListener('submit', event => {
 view.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button) return;
-  if ('calendarDate' in button.dataset || 'calendarStep' in button.dataset || 'calendarToday' in button.dataset) {
-    if ('calendarDate' in button.dataset) calendarDate = button.dataset.calendarDate;
-    else if ('calendarToday' in button.dataset) calendarDate = localDay();
-    else {
-      const current = new Date(calendarDate + 'T12:00:00');
-      calendarDate = localDay(new Date(current.getFullYear(),current.getMonth()+Number(button.dataset.calendarStep),1,12));
-    }
-    renderCalendar();
-    view.querySelector('[data-calendar-date="' + calendarDate + '"]')?.focus();
-    return;
-  }
-  if ('calendarLog' in button.dataset) {
-    document.querySelector('nav [data-view="today"]').click();
-    return;
-  }
   if ('toggleInfo' in button.dataset) {
     const id = button.dataset.toggleInfo;
     const panel = document.getElementById(button.getAttribute('aria-controls'));
@@ -959,7 +926,18 @@ view.addEventListener('click', async event => {
     const value = field => panel.querySelector('[data-info-field="' + field + '"]').value.trim();
     const purpose = value('purpose');
     const notes = {started:value('started'),instructions:value('instructions'),questions:value('questions'),leaflet:value('leaflet')};
-    const meds = state.meds.map(med => med.id === id ? {...med,purpose,notes} : med);
+    const date = value('purchaseDate');
+    const boxesText = value('purchaseBoxes');
+    const boxes = Number(boxesText);
+    if ((date || boxesText) && (!isPurchaseDate(date) || date > localDay() ||
+        !Number.isSafeInteger(boxes) || boxes < 1 || boxes > 10000)) {
+      panel.querySelector('[data-info-status]').textContent = 'Wpisz datę zakupu i liczbę pełnych opakowań. Data nie może być późniejsza niż dzisiaj.';
+      return;
+    }
+    const meds = state.meds.map(med => {
+      if (med.id !== id) return med;
+      return date ? {...med,purpose,notes,purchases:[...(med.purchases || []),{date,boxes}]} : {...med,purpose,notes};
+    });
     save({...state,meds});
     render();
     const currentPanel = document.getElementById('med-info-' + id);
