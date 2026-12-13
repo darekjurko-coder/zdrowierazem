@@ -267,6 +267,15 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .purchase-entry .purchase-record-actions{grid-column:auto}
 .purchase-entry [data-purchase-status]{flex-basis:100%;margin:0}
 @media(max-width:600px){.purchase-entry .purchase-existing{flex:1 1 100%;min-width:0}.purchase-entry .purchase-record{grid-template-columns:78px 1fr}.purchase-entry .purchase-record-actions{grid-column:1/-1}}
+.purchase-entry{align-items:flex-start;gap:12px 22px}
+.purchase-entry-header{align-self:start;gap:6px}
+.purchase-entry .purchase-existing,.purchase-entry .purchase-new{flex:0 1 auto;min-width:0}
+.purchase-entry h4,.purchase-entry h5{font-size:.94rem;line-height:1.35;margin:0 0 6px}
+.purchase-entry .purchase-record{grid-template-columns:78px 68px max-content;gap:8px;padding:6px 8px;align-items:end;justify-content:start}
+.purchase-entry .purchase-record label,.purchase-entry .purchase-new label,.purchase-entry .purchase-tablet-count small{font-size:.77rem;line-height:1.25}
+.purchase-entry .purchase-tablet-count{align-self:end;gap:5px}
+.purchase-entry .purchase-tablet-count strong{display:flex;align-items:center;min-height:36px}
+@media(max-width:600px){.purchase-entry .purchase-existing{flex-basis:100%}.purchase-entry .purchase-record{grid-template-columns:78px 68px}.purchase-entry .purchase-record-actions{grid-column:1/-1}}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
