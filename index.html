@@ -393,6 +393,7 @@ main.facility-workspace{max-width:none;padding-inline:clamp(12px,1.8vw,32px)}
 .saved-facilities-popover{position:absolute;z-index:1100;right:0;top:calc(100% + 6px);width:min(360px,calc(100vw - 28px));max-height:60dvh;overflow:auto;background:white;border:1px solid var(--line);border-radius:11px;padding:12px;box-shadow:0 6px 25px #18235424}
 .saved-facilities-popover article + article{border-top:1px solid var(--line);margin-top:9px;padding-top:9px}
 .saved-facilities-popover article button{margin-top:5px}
+.saved-facilities-popover article .saved-facility-name{display:block;white-space:normal;text-align:left;border:0;background:transparent;padding:0;margin:0;color:#253f9d;text-decoration:underline}
 .facility-custom{margin-top:10px}.facility-custom summary{cursor:pointer;font-weight:650}.facility-custom form{margin-top:8px}
 @media(max-width:850px){.facility-map-grid{grid-template-columns:1fr}.context-bar{flex-wrap:wrap}.account-actions{flex-wrap:wrap;flex:0 1 auto}}
 .health-panel>details>summary{cursor:pointer;color:#253673;font-size:1.04rem;font-weight:750}
@@ -1294,8 +1295,8 @@ function renderClinicHeader() {
   const items = savedFacilities();
   header.hidden = false;
   header.innerHTML = '<details' + (wasOpen ? ' open' : '') + '><summary>Moje placówki (' + items.length + ')</summary>' +
-    '<div class="saved-facilities-popover">' + (items.map((item,index) => '<article><strong>' + escapeHtml(item.name) +
-      '</strong><div>' + escapeHtml(item.address) + '</div>' + facilityContact(item,true) +
+    '<div class="saved-facilities-popover">' + (items.map((item,index) => '<article><button type="button" class="saved-facility-name" data-open-saved-facility="' +
+      index + '">' + escapeHtml(item.name) + '</button><div>' + escapeHtml(item.address) + '</div>'  + facilityContact(item,true) +
       '<button type="button" data-remove-saved-facility="' + index + '" aria-label="Usuń z moich placówek ' +
       escapeHtml(item.name) + '">Usuń z listy</button></article>').join('') || '<p>Brak zapisanych placówek.</p>') +
     '</div></details><button type="button" data-add-saved-facility>+ Dodaj</button>';
@@ -1304,6 +1305,11 @@ function renderClinicHeader() {
 document.querySelector('#clinic-header').addEventListener('click',event => {
   const button = event.target.closest('button');
   if (!button) return;
+  if ('openSavedFacility' in button.dataset) {
+    const saved = savedFacilities()[Number(button.dataset.openSavedFacility)];
+    if (saved) openSavedFacility(saved);
+    return;
+  }
   if ('addSavedFacility' in button.dataset) {
     button.parentElement.querySelector('details').open = false;
     page = 'facilities';
@@ -1320,7 +1326,7 @@ document.querySelector('#clinic-header').addEventListener('click',event => {
   }
 });
 const facilityTypes = {hospital:'Szpitale',clinic:'Przychodnie',diagnostics:'Diagnostyka'};
-const facilityKindLabels = {hospital:'Szpital',clinic:'Przychodnia',diagnostics:'Diagnostyka',lab:'Punkt pobrań'};
+const facilityKindLabels = {saved:'Placówka',hospital:'Szpital',clinic:'Przychodnia',diagnostics:'Diagnostyka',lab:'Punkt pobrań'};
 
 const facilityBrands = {
   alab:{label:'ALAB',className:'brand-alab'},
@@ -1338,6 +1344,7 @@ function facilityBrand(item) {
 }
 
 function facilityKind(item) {
+  if (item === selectedSavedFacility) return 'saved';
   const type = item.types.includes('clinic') ? 'clinic' : 'diagnostics';
   const preferDiagnostics = facilityFilters.type === 'diagnostics' || (!facilityFilters.type && !item.types.includes('hospital') &&
     (!item.types.includes('clinic') || Boolean(facilityFilters.test && facilityFilters.test !== 'POZ')));
@@ -1355,6 +1362,7 @@ function facilityKindBadge(kind) {
 const facilityTests = ['POZ','Badania krwi','USG','RTG','Tomografia komputerowa (TK)','Rezonans magnetyczny (MR)','Mammografia','Endoskopia','PET','Densytometria','EEG'];
 const facilityFilters = {query:'',city:'',type:'',test:''};
 let mapFacilityId = '';
+let selectedSavedFacility = null;
 let mapPlaces, mapLoad, facilityLeaflet, facilityMarkers;
 let facilityPageSize = 30;
 let facilityFilteredPoints = [];
@@ -1424,6 +1432,7 @@ function facilityResults() {
     (!facilityFilters.type || item.types.includes(facilityFilters.type)) &&
     (!test || (facilityAliases[test] || [test]).some(label => item.tests.includes(label))) &&
     terms.every(term => item.search.includes(term)));
+  if (selectedSavedFacility?.id === mapFacilityId) results.unshift(selectedSavedFacility);
   facilityFilteredPoints = results.filter(item => Number.isFinite(item.lat) && Number.isFinite(item.lon));
   panel.querySelector('#facility-count').textContent = results.length.toLocaleString('pl-PL') + ' wyników · ' +
     facilityFilteredPoints.length.toLocaleString('pl-PL') + ' na mapie';
@@ -1449,6 +1458,29 @@ function facilityResults() {
   }).join('') || '<p class="muted">Brak wyników. Zmień miejscowość, badanie lub typ placówki.</p>';
   if (results.length > facilityPageSize) list.insertAdjacentHTML('beforeend','<button type="button" data-facility-more>Pokaż kolejne wyniki</button>');
   if (facilityLeaflet) drawFacilityMarkers(facilityFilteredPoints);
+}
+
+function openSavedFacility(saved) {
+  document.querySelector('#clinic-header details').open = false;
+  Object.assign(facilityFilters,{query:'',city:'',type:'',test:''});
+  mapFacilityId = '';
+  selectedSavedFacility = null;
+  facilityPageSize = 30;
+  page = 'facilities';
+  render();
+  const mapElement = view.querySelector('#facilities-map');
+  loadFacilityData().then(rows => {
+    if (!mapElement.isConnected) return;
+    const match = rows.find(item => item.id === saved.registryId || sameFacility(item,saved));
+    if (match) {
+      selectMapFacility(match,true);
+      return;
+    }
+    selectedSavedFacility = {...saved,id:'saved-address',city:'',types:[],tests:[]};
+    selectMapFacility(selectedSavedFacility);
+  }).catch(() => {
+    // The map view reports the data-loading failure and offers a retry.
+  });
 }
 
 function selectMapFacility(item, center = false) {
@@ -1534,7 +1566,7 @@ function facilityMap() {
     options(Object.fromEntries(facilityTests.map(label => [label,label])),facilityFilters.test) + '</select></label>' +
     '<div class="facility-count-row"><strong id="facility-count" role="status">Wczytuję placówki…</strong><button type="button" data-facility-reset>Wyczyść</button></div></div>' +
     '<div id="facility-results" class="facility-list"></div></aside><div id="facilities-map" class="facility-map" role="region" aria-label="Interaktywna mapa placówek"></div></div>' +
-    '<div class="facility-legend" aria-label="Legenda mapy">' + Object.keys(facilityKindLabels).map(facilityKindBadge).join('') + '</div>' +
+    '<div class="facility-legend" aria-label="Legenda mapy">' + Object.keys(facilityKindLabels).filter(kind => kind !== 'saved').map(facilityKindBadge).join('') + '</div>' +
     '<p class="muted facility-source"><a href="https://rpwdl2.ezdrowie.gov.pl/wyszukiwarka" target="_blank" rel="noopener">Rejestr RPWDL</a> · ' +
     '<a href="https://www.geoportal.gov.pl/pl/dane/panstwowy-rejestr-granic-prg/" target="_blank" rel="noopener">Adresy PRG</a> · ' +
     'Dostępność badania potwierdź w rejestracji.</p></section>' +
@@ -2085,7 +2117,8 @@ view.addEventListener('click', async event => {
   if ('facilityMore' in button.dataset) { facilityPageSize += 30; facilityResults(); return; }
   if ('facilityFit' in button.dataset) { fitFacilityResults(); return; }
   if (button.dataset.mapFacility) {
-    const match = mapPlaces?.find(item => item.id === button.dataset.mapFacility);
+    const match = button.dataset.mapFacility === selectedSavedFacility?.id ? selectedSavedFacility :
+      mapPlaces?.find(item => item.id === button.dataset.mapFacility);
     if (match) selectMapFacility(match,true);
     return;
   }
@@ -2095,7 +2128,7 @@ view.addEventListener('click', async event => {
       const match = mapPlaces?.find(item => item.id === button.dataset.preferFacility);
       if (!match) return;
       const {name,address,email,phones} = match;
-      preferredClinic = {name,address,email:/^[^\s@:]+@[^\s@:]+\.[^\s@:]+$/.test(email) ? email : '',
+      preferredClinic = {name,address,registryId:match.id,email:/^[^\s@:]+@[^\s@:]+\.[^\s@:]+$/.test(email) ? email : '',
         phones:phones.flatMap(phone => phone.split(/[,;\/]/)).map(phone => phone.trim()).filter(phone => /^[+\d ()-]+$/.test(phone))};
     } else if ('saveCustomFacility' in button.dataset) {
       const form = button.closest('form');
