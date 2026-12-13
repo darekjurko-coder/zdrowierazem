@@ -359,7 +359,24 @@ main.facility-workspace{max-width:none;padding-inline:clamp(12px,1.8vw,32px)}
 .facility-card{padding:9px;border:1px solid var(--line);border-radius:10px;font-size:.86rem;overflow-wrap:anywhere}
 .facility-card.current{border-color:#8194e4;background:#f1f4ff}
 .facility-card p{margin:4px 0}.facility-result-title{border:0;background:transparent;text-align:left;padding:0;color:#253f9d;font-size:.9rem}
-.facility-result-details .actions{align-items:center;margin-top:8px}.facility-result-details button{font-size:.76rem;padding:5px 8px}
+
+.facility-card-labels{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;margin-bottom:5px}
+.facility-card .facility-card-labels .facility-kind{margin:0}
+.facility-saved-tag{padding:2px 6px;border-radius:6px;background:#dfeeed;color:#23504c;font-weight:650;font-size:.68rem}
+.facility-card .facility-result-title,.saved-facilities-popover article .saved-facility-name{color:#17284b;text-decoration:none}
+.facility-card .facility-result-title:hover,.saved-facilities-popover article .saved-facility-name:hover{text-decoration:underline}
+.facility-address{margin:4px 0 7px;color:#425274;line-height:1.35}
+.facility-contact-details{margin:9px 0 0;padding:4px 9px;border:1px solid #e1e6f0;border-radius:9px;background:#fff}
+.facility-contact-details>div{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:baseline;gap:7px;padding:5px 0}
+.facility-contact-details>div+div{border-top:1px solid #eef0f6}
+.facility-contact-details dt{color:#52617d;font-size:.74rem;font-weight:650}
+.facility-contact-details dd{margin:0;min-width:0;color:#243456;font-size:.8rem;overflow-wrap:anywhere}
+.facility-contact-details a{color:inherit;text-decoration:underline;text-decoration-color:#8e9bb6;text-underline-offset:2px}
+.facility-contact-details a:hover{color:#3047a3;text-decoration-color:currentColor}
+.contact-unavailable{color:#5d6981}
+.facility-card-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:8px}
+.facility-card-actions button,.facility-card-actions .button{margin:0;font-size:.75rem;padding:5px 8px}
+.facility-card-actions .facility-directions{background:#e5eafa;border-color:#d6def3;color:#283965}
 .facility-map{width:100%;height:var(--facility-map-height);border:1px solid var(--line);border-radius:14px;background:#edf2f7;z-index:0}
 .facility-source{font-size:.79rem;margin:10px 0 0}
 
@@ -392,8 +409,8 @@ main.facility-workspace{max-width:none;padding-inline:clamp(12px,1.8vw,32px)}
 .clinic-header summary{font-weight:750;cursor:pointer;white-space:nowrap}
 .saved-facilities-popover{position:absolute;z-index:1100;right:0;top:calc(100% + 6px);width:min(360px,calc(100vw - 28px));max-height:60dvh;overflow:auto;background:white;border:1px solid var(--line);border-radius:11px;padding:12px;box-shadow:0 6px 25px #18235424}
 .saved-facilities-popover article + article{border-top:1px solid var(--line);margin-top:9px;padding-top:9px}
-.saved-facilities-popover article button{margin-top:5px}
-.saved-facilities-popover article .saved-facility-name{display:block;white-space:normal;text-align:left;border:0;background:transparent;padding:0;margin:0;color:#253f9d;text-decoration:underline}
+
+.saved-facilities-popover article .saved-facility-name{display:block;white-space:normal;text-align:left;border:0;background:transparent;padding:0;margin:0;color:#17284b;text-decoration:none}
 .facility-custom{margin-top:10px}.facility-custom summary{cursor:pointer;font-weight:650}.facility-custom form{margin-top:8px}
 @media(max-width:850px){.facility-map-grid{grid-template-columns:1fr}.context-bar{flex-wrap:wrap}.account-actions{flex-wrap:wrap;flex:0 1 auto}}
 .health-panel>details>summary{cursor:pointer;color:#253673;font-size:1.04rem;font-weight:750}
@@ -1291,17 +1308,16 @@ function facilityWebsite(value) {
   }
 }
 
-function facilityContact(item, showLabels = false) {
+function facilityContact(item) {
   const phones = item.phones.map(phone => '<a href="tel:' + phone.replace(/[^+\d]/g,'') + '">' + escapeHtml(phone) + '</a>').join(' ');
   const email = item.email ? '<a href="mailto:' + encodeURIComponent(item.email) + '">' + escapeHtml(item.email) + '</a>' : '';
-  if (showLabels) {
-    const website = facilityWebsite(item.website ?? item.source);
-    const link = website ? '<a href="' + escapeHtml(website) + '" target="_blank" rel="noopener noreferrer">' +
-      escapeHtml(new URL(website).hostname) + '</a>' : 'Brak w rejestrze';
-    return '<div class="facility-contact-details"><p><strong>Telefon</strong> ' + (phones || 'Brak w rejestrze') +
-      '</p><p><strong>E-mail</strong> ' + (email || 'Brak w rejestrze') + '</p><p><strong>Strona WWW</strong> ' + link + '</p></div>';
-  }
-  return '<div class="facility-contacts">' + [phones,email].filter(Boolean).join(' ') + '</div>';
+  const website = facilityWebsite(item.website ?? item.source);
+  const link = website ? '<a href="' + escapeHtml(website) + '" target="_blank" rel="noopener noreferrer">' +
+    escapeHtml(new URL(website).hostname) + '</a>' : '';
+  const rows = [['Telefon',phones],['E-mail',email],['WWW',link]];
+  return '<dl class="facility-contact-details">' + rows.map(([label,value]) =>
+    '<div><dt>' + label + '</dt><dd>' + (value || '<span class="contact-unavailable">Brak w rejestrze</span>') + '</dd></div>'
+  ).join('') + '</dl>';
 }
 function savedFacilities() {
   return state.preferredClinics ?? (state.preferredClinic ? [state.preferredClinic] : []);
@@ -1326,10 +1342,10 @@ function renderClinicHeader() {
   header.hidden = false;
   header.innerHTML = '<details' + (wasOpen ? ' open' : '') + '><summary>Moje placówki (' + items.length + ')</summary>' +
     '<div class="saved-facilities-popover">' + (items.map((item,index) => '<article><button type="button" class="saved-facility-name" data-open-saved-facility="' +
-      index + '">' + escapeHtml(item.name) + '</button><div>' + escapeHtml(item.address) + '</div>'  + facilityContact({...item,website:item.website ?? registryFacilityFor(item)?.website},true) +
-      '<button type="button" data-edit-saved-facility="' + index + '">Popraw dane</button> ' +
+      index + '">' + escapeHtml(item.name) + '</button><p class="facility-address">' + escapeHtml(item.address) + '</p>' + facilityContact({...item,website:item.website ?? registryFacilityFor(item)?.website}) +
+      '<div class="facility-card-actions"><button type="button" data-edit-saved-facility="' + index + '">Popraw dane</button> ' +
       '<button type="button" data-remove-saved-facility="' + index + '" aria-label="Usuń z moich placówek ' +
-      escapeHtml(item.name) + '">Usuń z listy</button></article>').join('') || '<p>Brak zapisanych placówek.</p>') +
+      escapeHtml(item.name) + '">Usuń z listy</button></div></article>').join('') || '<p>Brak zapisanych placówek.</p>') +
     '</div></details><button type="button" data-add-saved-facility>+ Dodaj</button>';
 }
 
@@ -1539,16 +1555,16 @@ function facilityResults() {
     const savedIndex = items.findIndex(entry => sameFacility(entry,item));
     const saved = items[savedIndex];
     const contact = saved ? {...item,...saved,website:saved.website ?? item.website} : item;
-    return '<article class="facility-card' + (selected ? ' current' : '') + '">' + facilityKindBadge(facilityKind(item)) + '<button class="facility-result-title" type="button" data-map-facility="' +
-      item.id + '" aria-pressed="' + selected + '">' + escapeHtml(contact.name) + '</button><p>' +
-      (selected ? '<strong>Adres</strong> ' : '') +
+    return '<article class="facility-card' + (selected ? ' current' : '') + '">' + '<div class="facility-card-labels">' + facilityKindBadge(facilityKind(item)) +
+      (saved ? '<span class="facility-saved-tag">Moja placówka</span>' : '') + '</div><button class="facility-result-title" type="button" data-map-facility="' +
+      item.id + '" aria-pressed="' + selected + '">' + escapeHtml(contact.name) + '</button><p class="facility-address">' +
       escapeHtml([item.city,contact.address].filter(Boolean).join(' · ') || 'Brak w rejestrze') + '</p><p class="muted">' +
       escapeHtml(item.tests.slice(0,4).join(' · ')) + '</p><div class="facility-result-details"' + (selected ? '' : ' hidden') + '>' +
       (brand ? '<span role="img" aria-label="' + brand.label + '" class="facility-brand-logo ' + brand.className + '"></span>' : '') +
-      facilityContact(contact,true) + '<div class="actions"><a href="' + facilityNavigation(contact) + '" target="_blank" rel="noopener noreferrer">Dojazd</a>' +
+      facilityContact(contact) + '<div class="facility-card-actions"><a class="button facility-directions" href="' + facilityNavigation(contact) + '" target="_blank" rel="noopener noreferrer">Dojazd</a>' +
       (saved ? '<button type="button" data-edit-found-facility="' + savedIndex + '" data-registry-id="' + item.id + '">Popraw dane</button>' : '') +
-      '<button type="button" data-prefer-facility="' + item.id + '"' + (saved ? ' disabled' : '') + '>' + (saved ? 'Moja placówka ✓' : '+ Dodaj do moich placówek') +
-      '</button></div>' + (!Number.isFinite(item.lat) ? '<p class="muted">Brak dopasowanego punktu adresowego.</p>' : '') +
+      (saved ? '' : '<button type="button" data-prefer-facility="' + item.id + '">+ Dodaj do moich placówek</button>') +
+      '</div>' + (!Number.isFinite(item.lat) ? '<p class="muted">Brak dopasowanego punktu adresowego.</p>' : '') +
       '</div></article>';
   }).join('') || '<p class="muted">Brak wyników. Zmień miejscowość, badanie lub typ placówki.</p>';
   if (results.length > facilityPageSize) list.insertAdjacentHTML('beforeend','<button type="button" data-facility-more>Pokaż kolejne wyniki</button>');
