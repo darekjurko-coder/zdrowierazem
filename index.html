@@ -199,13 +199,13 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .info-purchases .muted{margin:8px 0 0}
 .day-consumption{margin-top:5px;color:var(--muted);font-size:.875rem}
 .purchase-nav{display:flex;align-items:flex-end;gap:6px;flex-wrap:wrap;margin-bottom:8px}.purchase-nav label{font-size:.85rem}
-.purchase-year{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.purchase-year{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
 .purchase-month{padding:7px;background:white;border:1px solid var(--line);border-radius:8px}
 .purchase-month>strong{display:block;margin:0 0 4px;text-transform:capitalize}
 .purchase-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
 .purchase-grid>span{font-size:11px;color:var(--muted)}
 .purchase-grid .purchase-day{padding:3px 0;min-height:27px;font-size:12px;border-color:transparent;border-radius:4px}
-.purchase-year .purchase-grid .purchase-day{font-size:10px;min-height:24px}
+.purchase-year .purchase-grid .purchase-day{font-size:11px;min-height:21px;padding:2px 0;line-height:1.15}
 .purchase-grid .purchased{background:#e2edff;color:#173b9f;font-weight:800;border-color:#a1bbfd}
 .purchase-grid [aria-pressed=true]{outline:2px solid #4254c5;outline-offset:-2px}
 .purchase-grid [aria-current=date]{text-decoration:underline}
@@ -214,10 +214,11 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .info-purchases[open] summary{margin-bottom:10px}
 .purchase-entry .actions{align-items:flex-end}
 .purchase-entry input{max-width:145px}
-.purchase-year .purchase-month{padding:10px}
+.purchase-year .purchase-month{padding:7px}
 .purchase-grid .purchased:hover,.purchase-grid .purchased:focus-visible{background:#3451bf;color:#fff}
-@media(max-width:1100px){.purchase-year{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:760px){.purchase-year{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1260px){.purchase-year{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:980px){.purchase-year{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.purchase-year{grid-template-columns:repeat(2,minmax(0,1fr))}.purchase-year .purchase-grid .purchase-day{min-height:29px}}
 @media(max-width:400px){.purchase-year{grid-template-columns:1fr}}
 .info-disclosure{margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:11px;background:#fff}
 .info-disclosure summary{cursor:pointer;font-size:1.04rem;font-weight:750;color:#253673}
