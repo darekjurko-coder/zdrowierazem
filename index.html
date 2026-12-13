@@ -1088,7 +1088,7 @@ function labImportForm() {
   return '<form id="lab-import"><div class="health-fields"><label>Data badania<input name="labDate" type="date" required max="' +
     localDay() + '" value="' + localDay() + '"></label><label>Nazwa badania<input name="labTitle" required maxlength="120" placeholder="np. morfologia"></label></div>' +
     '<div class="lab-import-actions"><label>Importuj PDF lub zdjęcie<input id="lab-file" type="file" accept="application/pdf,image/*"></label>' +
-    '<label>Wklej zdjęcie ze schowka<input id="lab-paste" type="text" readonly placeholder="Kliknij tutaj i naciśnij Ctrl+V"></label>' +
+    '<label>Wklej zdjęcie ze schowka<input id="lab-paste" type="text" maxlength="0" autocomplete="off" placeholder="Kliknij tutaj i naciśnij Ctrl+V"></label>' +
     '<button type="button" class="primary" data-save-lab-document>Zapisz dokument</button></div>' +
     '<p data-lab-file-status role="status">Ustaw datę z wyniku i dodaj plik do 2 MB. Wartości parametrów można wpisać osobno.</p></form>';
 }
@@ -1434,7 +1434,8 @@ view.addEventListener('input', event => {
 view.addEventListener('paste', event => {
   if (event.target.id !== 'lab-paste') return;
   const file = [...(event.clipboardData?.items || [])].find(item => item.type.startsWith('image/'))?.getAsFile();
-  if (file) { event.preventDefault(); void selectLabFile(file); }
+  event.preventDefault();
+  if (file) void selectLabFile(file);
 });
 view.addEventListener('change', event => {
   if (event.target.id === 'lab-file') { void selectLabFile(event.target.files[0]); return; }
