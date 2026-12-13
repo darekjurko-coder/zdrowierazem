@@ -429,6 +429,7 @@ main.facility-workspace{max-width:none;padding-inline:clamp(12px,1.8vw,32px)}
 <button data-view="kit"><span aria-hidden="true">✚</span>Moja apteczka domowa</button>
 <button data-view="more"><span aria-hidden="true">♡</span>Pomiary i opieka</button>
 <button data-view="facilities"><span aria-hidden="true">⌖</span>Mapa placówek</button>
+<button data-view="share"><span aria-hidden="true">✉</span>Wyślij e-mail do lekarza</button>
 </nav>
 
 </aside>
@@ -1701,6 +1702,88 @@ function fitFacilityResults() {
   if (!facilityLeaflet || !facilityFilteredPoints.length) return;
   facilityLeaflet.fitBounds(facilityFilteredPoints.map(item => [item.lat,item.lon]),{maxZoom:15,padding:[30,30]});
 }
+function renderDoctorShare() {
+  const results = state.labResults || [];
+  const documents = state.labDocuments || [];
+  const choices = [
+    ...results.map((item,index) => ({value:'r'+index,label:[item.date,item.name,item.result,item.unit].filter(Boolean).join(' · ')})),
+    ...documents.map((item,index) => ({value:'d'+index,label:item.date + ' · ' + item.title}))
+  ];
+  view.innerHTML = '<section class="panel"><h2>Wyślij e-mail do lekarza</h2>' +
+    '<p>Wybierz wyniki, które chcesz udostępnić. E-mail będzie zawierał link ważny przez 24 godziny. Kod jednorazowy podaj lekarzowi osobno.</p>' +
+    (choices.length ? '<form id="doctor-share-form"><label>E-mail lekarza<input name="recipient" type="email" required maxlength="200"></label>' +
+      '<fieldset class="equipment-choices"><legend>Wyniki do udostępnienia</legend>' +
+      choices.map(item => '<label><input type="checkbox" name="shareEntry" value="' + item.value + '"> ' + escapeHtml(item.label) + '</label>').join('') +
+      '</fieldset><button type="submit" class="primary">Utwórz link i kod</button><p role="status" id="doctor-share-status"></p></form>' +
+      '<div id="doctor-share-output" hidden><p>Jednorazowy kod dla lekarza <strong id="doctor-share-pin"></strong></p>' +
+      '<label>Link do wyników<input id="doctor-share-link" readonly></label><div class="actions">' +
+      '<a class="button primary" id="doctor-share-mail">Otwórz wiadomość e-mail</a></div></div>' :
+      '<p class="muted">Dodaj wyniki badań w zakładce „Pomiary i opieka”, a potem wróć tutaj.</p>') + '</section>';
+  const form = view.querySelector('#doctor-share-form');
+  form?.addEventListener('submit',async event => {
+    event.preventDefault();
+    const data = new FormData(form);
+    const selected = data.getAll('shareEntry');
+    const statusBox = form.querySelector('#doctor-share-status');
+    if (!selected.length) {
+      statusBox.textContent = 'Zaznacz co najmniej jeden wynik lub dokument.';
+      return;
+    }
+    const recipient = data.get('recipient').trim();
+    const packet = {
+      results:results.filter((item,index) => selected.includes('r'+index)),
+      documents:documents.filter((item,index) => selected.includes('d'+index))
+    };
+    const plaintext = new TextEncoder().encode(JSON.stringify(packet));
+    if (plaintext.length > 2900000) {
+      statusBox.textContent = 'Wybrane pliki są za duże na jedną wiadomość. Wybierz mniej dokumentów.';
+      return;
+    }
+    const button = form.querySelector('button');
+    button.disabled = true;
+    const output = view.querySelector('#doctor-share-output');
+    output.hidden = true;
+    statusBox.textContent = 'Tworzę zaszyfrowany link…';
+    try {
+      const key = crypto.getRandomValues(new Uint8Array(32));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const pinDigits = new Uint16Array(1);
+      do {
+        crypto.getRandomValues(pinDigits);
+      } while (pinDigits[0] >= 60000);
+      const pin = String(pinDigits[0] % 10000).padStart(4,'0');
+      const cryptoKey = await crypto.subtle.importKey('raw',key,'AES-GCM',false,['encrypt']);
+      const ciphertext = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},cryptoKey,plaintext));
+      let binary = '';
+      for (let offset = 0; offset < ciphertext.length; offset += 16384) {
+        binary += String.fromCharCode(...ciphertext.subarray(offset,offset+16384));
+      }
+      const hex = bytes => Array.from(bytes,byte => byte.toString(16).padStart(2,'0')).join('');
+      const response = await fetch('./share.php',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({operation:'create',pin,iv:hex(iv),encrypted:btoa(binary)})});
+      if (!response.ok) throw new Error(String(response.status));
+      const result = await response.json();
+      if (!/^[a-f0-9]{48}$/.test(result.id)) throw new Error();
+      const link = new URL('./wyniki.html',location.href);
+      link.hash = result.id + '.' + hex(key);
+      output.querySelector('#doctor-share-pin').textContent = pin;
+      output.querySelector('#doctor-share-link').value = link.href;
+      output.querySelector('#doctor-share-mail').href = 'mailto:' + encodeURIComponent(recipient) +
+        '?subject=' + encodeURIComponent('Udostępnione wyniki badań') +
+        '&body=' + encodeURIComponent('Dzień dobry,\n\nudostępniam wyniki badań w Zdrowie Razem:\n' + link.href +
+          '\n\nLink jest ważny przez 24 godziny. Jednorazowy kod przekażę osobno.\n\nPozdrawiam');
+      output.hidden = false;
+      statusBox.textContent = 'Link jest gotowy. Otwórz wiadomość i wyślij ją do lekarza.';
+      output.querySelector('#doctor-share-mail').focus();
+    } catch (error) {
+      statusBox.textContent = error.message === '429' ? 'Limit udostępnień został osiągnięty. Spróbuj później.' :
+        'Nie udało się utworzyć linku. Spróbuj ponownie.';
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
 function render() {
   view.closest('main').classList.toggle('facility-workspace',page === 'facilities');
   if (page !== 'facilities' && facilityLeaflet) {
@@ -1743,6 +1826,8 @@ function render() {
     renderHomeKit();
   } else if (page === 'facilities') {
     facilityMap();
+  } else if (page === 'share') {
+    renderDoctorShare();
   } else {
     view.innerHTML = '<h2>Pomiary i opieka</h2><section class="panel health-panel health-sections" aria-label="Pomiary domowe i sprzęt">' +
       healthSection('measurements') + equipmentSections() + '</section>' + healthSection('labResults');

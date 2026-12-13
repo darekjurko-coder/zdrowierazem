@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Cache-Control" content="no-store">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src blob:; base-uri 'none'; form-action 'none'">
+<title>Udostępnione wyniki | Zdrowie Razem</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#f3f5fc;color:#192548;font:16px system-ui}
+main{width:min(720px,calc(100% - 24px));margin:28px auto;background:#fff;border:1px solid #dfe4f4;border-radius:16px;padding:24px}
+h1{font-size:clamp(23px,5vw,32px);margin-top:0} label{display:block;font-weight:650;margin-bottom:8px}
+input,button{padding:10px;border:1px solid #aeb9de;border-radius:8px;font:inherit} input{width:7em}
+button{color:white;background:#4148be;cursor:pointer} article{padding:10px 0;border-top:1px solid #dfe4f4}
+article img{display:block;max-width:100%;max-height:70vh;margin-top:8px} a{color:#3039a2} [hidden]{display:none}
+</style>
+<main>
+<h1>Udostępnione wyniki badań</h1>
+<form id="unlock">
+<label for="pin">Jednorazowy kod od pacjenta</label>
+<input id="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="one-time-code">
+<button type="submit">Otwórz wyniki</button>
+</form>
+<p id="status" role="status"></p>
+<div id="results"></div>
+</main>
+<script>
+const form = document.querySelector('#unlock');
+const statusBox = document.querySelector('#status');
+const [id,key] = location.hash.slice(1).split('.');
+history.replaceState(null,'',location.pathname);
+if (!/^[a-f0-9]{48}$/.test(id || '') || !/^[a-f0-9]{64}$/.test(key || '')) {
+  form.hidden = true;
+  statusBox.textContent = 'Otwórz pełny link otrzymany od pacjenta.';
+}
+const hexBytes = hex => Uint8Array.from(hex.match(/../g),part => parseInt(part,16));
+form.addEventListener('submit',async event => {
+  event.preventDefault();
+  const button = form.querySelector('button');
+  button.disabled = true;
+  statusBox.textContent = 'Otwieram wyniki…';
+  try {
+    const cryptoKey = await crypto.subtle.importKey('raw',hexBytes(key),'AES-GCM',false,['decrypt']);
+    const response = await fetch('./share.php',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({operation:'open',id,pin:document.querySelector('#pin').value})});
+    if (response.status === 401) {
+      statusBox.textContent = 'Nieprawidłowy kod. Po pięciu błędnych próbach link przestaje działać.';
+      return;
+    }
+    if (response.status === 404) {
+      form.hidden = true;
+      statusBox.textContent = 'Link został już użyty, wygasł lub przekroczono limit prób.';
+      return;
+    }
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    const decoded = await crypto.subtle.decrypt({name:'AES-GCM',iv:hexBytes(data.iv)},cryptoKey,
+      Uint8Array.from(atob(data.encrypted),char => char.charCodeAt(0)));
+    const packet = JSON.parse(new TextDecoder().decode(decoded));
+    form.hidden = true;
+    form.reset();
+    statusBox.textContent = 'Wyniki są dostępne w tej karcie do jej zamknięcia.';
+    const results = document.querySelector('#results');
+    for (const result of packet.results) {
+      const row = document.createElement('article');
+      row.textContent = [result.date,result.name,result.result,result.unit].filter(Boolean).join(' · ');
+      results.append(row);
+    }
+    for (const file of packet.documents) {
+      const parts = file.data.match(/^data:(application\/pdf|image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+      if (!parts) continue;
+      const blob = new Blob([Uint8Array.from(atob(parts[2]),char => char.charCodeAt(0))],{type:parts[1]});
+      const url = URL.createObjectURL(blob);
+      const row = document.createElement('article');
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = file.title + '.' + (parts[1].split('/')[1] === 'jpeg' ? 'jpg' : parts[1].split('/')[1]);
+      link.textContent = file.date + ' · Pobierz ' + file.title;
+      row.append(link);
+      if (parts[1].startsWith('image/')) {
+        const image = document.createElement('img');
+        image.src = url;
+        image.alt = file.title;
+        row.append(image);
+      }
+      results.append(row);
+    }
+  } catch {
+    statusBox.textContent = 'Nie udało się otworzyć wyników. Jeśli link został zużyty, poproś pacjenta o nowy.';
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+</html>
