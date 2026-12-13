@@ -306,6 +306,11 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .unified-table>tbody>tr>td,.unified-table>tbody>tr>th{display:table-cell;border-bottom:1px solid var(--line)}
 .unified-table .mobile-label{display:none}
 }
+.kit-filters,.kit-fields{display:flex;flex-wrap:wrap;gap:8px}
+.kit-filters button[aria-pressed=true]{background:#e8edff;border-color:#5366d8;color:#203e9c}
+.kit-fields label{flex:1 1 155px;min-width:0}
+.kit-group thead{background:#edf1fd;color:#344067}
+.kit-group td button{font-size:.875rem;padding:6px 9px}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -327,6 +332,7 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 <button data-view="today"><span aria-hidden="true">◷</span>Dzisiaj</button>
 <button data-view="meds"><span aria-hidden="true">▱</span>Moje leki</button>
 <button data-view="request"><span aria-hidden="true">✉</span>Prośba o receptę</button>
+<button data-view="kit"><span aria-hidden="true">✚</span>Moja apteczka domowa</button>
 <button data-view="more"><span aria-hidden="true">♡</span>Pomiary i opieka</button>
 </nav>
 
@@ -338,7 +344,7 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 <p id="storageNotice" class="notice" role="status" hidden></p>
 <details class="panel backup-panel">
 <summary>Kopia danych</summary>
-<p>Plik kopii zawiera Twoje leki, dawkowanie, zapasy, zdjęcia i historię potwierdzeń. Przechowuj go w prywatnym miejscu.</p>
+<p>Plik kopii zawiera Twoje leki, domową apteczkę, dawkowanie, zapasy, zdjęcia i historię potwierdzeń. Przechowuj go w prywatnym miejscu.</p>
 <div class="actions"><button type="button" id="exportBackup">Zapisz dane</button><button type="button" id="importBackup">Wczytaj kopię danych</button></div>
 <input type="file" id="backupFile" accept=".json,application/json" hidden>
 <div id="backupTextPanel" hidden>
@@ -400,7 +406,10 @@ document.querySelector('#entry-back').addEventListener('click', () => {
 try { showApp(sessionStorage.getItem(guestKey) === 'yes',false); } catch {}
 
 const key = 'moj-opiekun-zdrowia-v1';
-let state = {meds:[], taken:{}, clinic:''};
+const kitTypes = {all:'Wszystkie',ointment:'Maści i kremy',tablets:'Tabletki i kapsułki',liquid:'Płyny i syropy',dressings:'Materiały opatrunkowe',other:'Inne'};
+let kitType = 'all';
+let kitEditId = '';
+let state = {meds:[], taken:{}, clinic:'', homeKit:[]};
 try {
   const saved = JSON.parse(localStorage.getItem(key));
   if (saved && validBackup(saved)) state = saved;
@@ -505,7 +514,14 @@ function save(next) {
 function isPurchaseDate(date) {
   return typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date));
 }
+function validKit(items) {
+  return Array.isArray(items) && items.every(item => item && typeof item.id === 'string' &&
+    item.type !== 'all' && Object.hasOwn(kitTypes,item.type) &&
+    ['name','use','quantity','expiry'].every(key => typeof item[key] === 'string') &&
+    (!item.expiry || isPurchaseDate(item.expiry)));
+}
 function validBackup(data) {
+  if (data?.homeKit !== undefined && !validKit(data.homeKit)) return false;
   const validNumber = value => Number.isSafeInteger(value) && value >= 0;
   if (!data || !Array.isArray(data.meds) || typeof data.clinic !== 'string' ||
       !data.taken || typeof data.taken !== 'object' || Array.isArray(data.taken)) return false;
@@ -579,8 +595,8 @@ function restoreBackup(text) {
     return;
   }
   if (!confirm('Wczytać kopię i zastąpić dane otwarte w aplikacji?')) return;
-  const {meds,taken,clinic,deductions = {}} = backup.data;
-  save({meds,taken,clinic,deductions});
+  const {meds,taken,clinic,deductions = {},homeKit = []} = backup.data;
+  save({meds,taken,clinic,deductions,homeKit});
   page = 'meds';
   requestMedId = '';
   render();
@@ -905,6 +921,39 @@ function requirePatientName() {
   status.textContent = 'Wpisz imię i nazwisko pacjenta.';
   return false;
 }
+function renderHomeKit() {
+  const items = state.homeKit || [];
+  const active = items.find(item => item.id === kitEditId);
+  const fields = active || {name:'',type:kitType === 'all' ? 'tablets' : kitType,use:'',quantity:'',expiry:''};
+  const useOptions = [...new Set(['Kaszel','Katar','Ukąszenia','Opatrunki','Skóra','Inne',...items.map(item => item.use).filter(Boolean)])];
+  const groups = new Map();
+  for (const item of items) {
+    if (kitType !== 'all' && item.type !== kitType) continue;
+    const group = item.use || 'Bez kategorii';
+    if (!groups.has(group)) groups.set(group,[]);
+    groups.get(group).push(item);
+  }
+  const filters = Object.entries(kitTypes).map(([type,label]) => '<button data-kit-type="' + type + '" aria-pressed="' + (type === kitType) + '">' + label + '</button>').join('');
+  const sections = [...groups].sort(([first],[second]) => first.localeCompare(second,'pl')).map(([group,rows]) =>
+    '<section class="panel kit-group"><h3>' + escapeHtml(group) + '</h3><div class="scroll"><table aria-label="' + escapeHtml(group) +
+    '"><thead><tr><th scope="col">Produkt</th><th scope="col">Postać</th><th scope="col">Zapas</th><th scope="col">Ważność</th><th scope="col">Działania</th></tr></thead><tbody>' +
+    rows.map(item => '<tr><th scope="row">' + escapeHtml(item.name) + '</th><td>' + kitTypes[item.type] +
+      '</td><td>' + escapeHtml(item.quantity || '—') + '</td><td>' + (item.expiry ? calendarFormat.format(new Date(item.expiry + 'T12:00:00')) : '—') +
+      '</td><td><button data-kit-edit="' + escapeHtml(item.id) + '">Edytuj</button></td></tr>').join('') + '</tbody></table></div></section>').join('');
+  view.innerHTML = '<section class="panel"><h2>Moja apteczka domowa</h2><div class="kit-filters" role="group" aria-label="Rodzaj produktu">' + filters +
+    '</div></section>' + (sections || '<p class="panel muted">W tej kategorii nie ma jeszcze produktów.</p>') +
+    '<section class="panel"><h3>' + (active ? 'Edytuj produkt' : 'Dodaj produkt') + '</h3><form id="kit-form"><div class="kit-fields">' +
+    '<label>Nazwa produktu<input name="name" required maxlength="120" value="' + escapeHtml(fields.name) + '"></label>' +
+    '<label>Postać<select name="type">' + Object.entries(kitTypes).slice(1).map(([type,label]) => '<option value="' + type + '"' +
+    (type === fields.type ? ' selected' : '') + '>' + label + '</option>').join('') + '</select></label>' +
+    '<label>Zastosowanie<input name="use" list="kit-uses" maxlength="60" placeholder="Wybierz lub wpisz własne" value="' + escapeHtml(fields.use) +
+    '"></label><datalist id="kit-uses">' + useOptions.map(label => '<option value="' + escapeHtml(label) + '"></option>').join('') + '</datalist>' +
+    '<label>Zapas<input name="quantity" maxlength="60" placeholder="np. 2 opak." value="' + escapeHtml(fields.quantity) + '"></label>' +
+    '<label>Termin ważności<input name="expiry" type="date" value="' + escapeHtml(fields.expiry) + '"></label></div>' +
+    '<div class="actions"><button type="button" class="primary" data-kit-save>Zapisz produkt</button>' +
+    (active ? '<button type="button" data-kit-cancel>Anuluj</button><button type="button" class="purchase-remove" data-kit-delete>Usuń produkt</button>' : '') +
+    '</div></form></section>';
+}
 function render() {
   renderedDay = localDay();
   reconcileStock(renderedDay);
@@ -934,6 +983,8 @@ function render() {
         escapeHtml(state.clinic) + '"></label><label>Treść wiadomości<textarea id="message">' + escapeHtml(requestMessage(rows)) +
         '</textarea></label><div class="actions"><button type="button" id="copy">Kopiuj treść</button><button type="submit">Otwórz Gmail</button></div></form>' +
         '<p class="muted">Skopiuj treść, otwórz Gmail i wklej wiadomość przed wysłaniem.</p></section>' : '');
+  } else if (page === 'kit') {
+    renderHomeKit();
   } else {
     view.innerHTML = '<div class="grid"><section class="card"><h2>Pomiary</h2><p>Plan integracji obejmuje ciśnienie, glukozę, tętno, wagę i saturację. Wyniki będą mogły trafiać do historii pacjenta z kompatybilnych urządzeń.</p></section><section class="card"><h2>Opieka rodzinna</h2><p>Projekt przewiduje zaproszenie opiekuna i nadanie mu dostępu przez pacjenta do wybranych informacji o dawkach, zapasach lub pomiarach.</p></section><section class="card"><h2>Obsługa głosowa</h2><p>Projekt przewiduje przypomnienia oraz odczyt godzin przyjmowania i stanu zapasów.</p></section></div>';
   }
@@ -1249,6 +1300,42 @@ view.addEventListener('click', async event => {
     }
     calendar.innerHTML = purchaseCalendar(med);
     calendar.querySelector(focus)?.focus();
+    return;
+  }
+  if (button.dataset.kitType) {
+    kitType = button.dataset.kitType;
+    kitEditId = '';
+    render();
+    view.querySelector('[data-kit-type="' + kitType + '"]')?.focus();
+    return;
+  }
+  if (button.dataset.kitEdit || 'kitCancel' in button.dataset) {
+    kitEditId = button.dataset.kitEdit || '';
+    render();
+    view.querySelector('#kit-form input')?.focus();
+    return;
+  }
+  if ('kitSave' in button.dataset || 'kitDelete' in button.dataset) {
+    const items = state.homeKit || [];
+    const editingItem = items.find(item => item.id === kitEditId);
+    let homeKit;
+    if ('kitDelete' in button.dataset) {
+      if (!editingItem || !confirm('Usunąć produkt z domowej apteczki?')) return;
+      homeKit = items.filter(item => item.id !== kitEditId);
+    } else {
+      const kitForm = view.querySelector('#kit-form');
+      if (!kitForm.reportValidity()) return;
+      const data = new FormData(kitForm);
+      const item = {id:editingItem?.id || (globalThis.crypto?.randomUUID?.() || String(Date.now()))};
+      for (const key of ['name','type','use','quantity','expiry']) item[key] = data.get(key).trim();
+      if (!item.name || !validKit([item])) { status.textContent = 'Sprawdź nazwę i dane produktu.'; return; }
+      homeKit = editingItem ? items.map(old => old.id === item.id ? item : old) : [...items,item];
+      if (kitType !== 'all') kitType = item.type;
+    }
+    save({...state,homeKit});
+    kitEditId = '';
+    render();
+    status.textContent = 'kitDelete' in button.dataset ? 'Usunięto produkt.' : 'Zapisano produkt w apteczce.';
     return;
   }
   if ('toggleInfo' in button.dataset) {
