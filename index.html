@@ -9,6 +9,15 @@
 .medicine-price{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;margin-top:5px;font-size:.8rem;color:#435473;font-weight:400}
 .medicine-price strong{color:#243657}
 .medicine-price button{font-size:.74rem;padding:3px 7px}
+#receipt-dialog{width:min(760px,96vw)}
+.receipt-lines{margin:12px 0 0;padding:10px;border:1px solid var(--line);border-radius:8px}
+.receipt-item{display:grid;grid-template-columns:minmax(0,2fr) minmax(75px,1fr) minmax(100px,1fr) auto;gap:8px;align-items:end;margin-bottom:8px}
+.receipt-item label,.receipt-item button{font-size:.8rem}
+.medicine-purchase-history{margin-top:5px;font-size:.78rem}
+.medicine-purchase-history summary{cursor:pointer;color:#34468a;font-weight:650}
+.medicine-purchase-history ul{padding-left:14px;margin:6px 0}
+.medicine-purchase-history button{font-size:.72rem;padding:3px 6px}
+@media(max-width:620px){.receipt-item{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .receipt-list{list-style:none;padding:0}
 .receipt-list li{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}
 .receipt-list li .actions{margin:0}
@@ -508,8 +517,12 @@ main.facility-workspace{max-width:none;padding-inline:clamp(12px,1.8vw,32px)}
 <div class="actions"><button type="submit" class="primary">Zapisz cenę</button></div><p role="status"></p></form></dialog>
 <dialog id="receipt-dialog" aria-labelledby="receipt-title">
 <div class="top"><h2 id="receipt-title">Paragony z apteki</h2><button type="button" id="close-receipts">Zamknij</button></div>
-<form><label>Zdjęcie lub PDF<input type="file" name="receipt" accept="image/png,image/jpeg,image/webp,application/pdf" required></label>
-<div class="actions"><button type="submit" class="primary">Zapisz paragon</button></div><p role="status"></p></form>
+<form><div class="grid"><label>Data zakupu<input type="date" name="receiptDate" required></label>
+<label>Zdjęcie lub PDF<input type="file" name="receipt" accept="image/png,image/jpeg,image/webp,application/pdf" required></label></div>
+<fieldset class="receipt-lines"><legend>Pozycje z paragonu</legend><div id="receipt-items"></div>
+<button type="button" data-add-receipt-row>+ Dodaj pozycję</button></fieldset>
+<div class="actions"><button type="submit" class="primary">Zapisz paragon</button><button type="button" data-cancel-receipt-edit hidden>Anuluj edycję</button></div>
+<p role="status"></p></form>
 <div id="receipt-list"></div></dialog>
 <dialog id="editor"><form id="medForm"><div class="top"><h2 id="editorTitle">Dodaj lek</h2><button type="button" id="closeEditor">Zamknij</button></div>
 <label class="as-needed-option"><input name="asNeeded" type="checkbox">Doraźnie / w razie potrzeby</label>
@@ -745,7 +758,7 @@ function validPreferredClinic(item) {
     Array.isArray(item.phones) && item.phones.every(phone => typeof phone === 'string' && /^[+\d ()-]+$/.test(phone));
 }
 function validBackup(data) {
-  if (data?.medicineReceipts !== undefined && (!Array.isArray(data.medicineReceipts) || !data.medicineReceipts.every(validLabDocument))) return false;
+  if (data?.medicineReceipts !== undefined && (!Array.isArray(data.medicineReceipts) || !data.medicineReceipts.every(validMedicineReceipt))) return false;
   if (data?.conditions !== undefined && !validCareEntries(data.conditions,false)) return false;
   if (data?.plannedTests !== undefined && !validCareEntries(data.plannedTests,true)) return false;
   if (data?.preferredClinic != null && !validPreferredClinic(data.preferredClinic)) return false;
@@ -1110,7 +1123,8 @@ function renderMedicineTable({today = false, request = false} = {}) {
     '<div class="unified-table-wrap" tabindex="0" role="region" aria-label="Przewijana lista leków"><table class="unified-table" role="table" aria-label="Leki, stan i zamówienie"><thead role="rowgroup"><tr role="row"><th scope="col">Lek</th><th scope="col">Dawkowanie</th><th scope="col">Dzisiejszy stan leków</th><th scope="col">Działania</th><th scope="col">Ile opakowań potrzeba</th><th scope="col">Do prośby</th></tr></thead><tbody role="rowgroup">' +
     rows + '</tbody></table></div>' :
     '<ul class="med-tiles ' + layout + '" role="list">' + rows + '</ul>';
-  return '<section class="panel unified-panel"><div class="top table-toolbar"><div><h2>' + title + '</h2><p class="muted">' + date +
+  return '<section class="panel unified-panel"><div class="top table-toolbar"><div><div class="actions"><h2>' + title + '</h2>' +
+    (!today && !request ? '<button type="button" data-open-receipts>Wgraj paragon</button>' : '') + '</div><p class="muted">' + date +
     '</p></div><div class="actions"><label>Okres zamówienia <select id="period">' + options +
     '</select></label><button data-add class="primary">+ Dodaj lek</button></div></div>' +
     layoutTools + (today ? '<p class="muted"><strong>' + month + '</strong> · Zapas szacowany według dawkowania. Minione dni rozliczają się automatycznie.</p>' : '') + (rows ? listing : '<p class="empty">Dodaj pierwszy lek, aby ułożyć harmonogram.</p>') +
@@ -1168,7 +1182,7 @@ function kitNavigation() {
     '" aria-pressed="' + (!personal && type === kitType) + '">' + label + '</button>').join('');
   return '<section class="panel"><h2>Moja apteczka domowa</h2><div class="kit-filters" role="group" aria-label="Zakładki apteczki">' +
     '<button type="button" data-kit-medicines aria-pressed="' + personal + '">Moje leki</button>' +
-    (personal ? '<button type="button" data-open-receipts>Wgraj paragon</button>' : '') + filters + '</div></section>';
+    filters + '</div></section>';
 }
 
 function renderHomeKit() {
@@ -2346,17 +2360,37 @@ function parseMedicinePrice(input) {
   return /^\d{1,6}(?:\.\d{1,2})?$/.test(clean) ? Math.round(Number(clean) * 100) : NaN;
 }
 
+function validMedicineReceipt(item) {
+  return validLabDocument(item) && (item.items === undefined ||
+    (Array.isArray(item.items) && item.items.length <= 30 && item.items.every(row =>
+      row && typeof row.medId === 'string' && row.medId !== '' && typeof row.name === 'string' &&
+      row.name.trim() && row.price != null && validMedicinePrice(row.price) &&
+      Number.isSafeInteger(row.boxes) && row.boxes > 0 && row.boxes <= 10000)));
+}
+
+function medicinePurchaseHistory(id) {
+  return (state.medicineReceipts || []).flatMap(receipt => (receipt.items || [])
+    .filter(row => row.medId === id).map(row => ({...row,receipt})))
+    .sort((a,b) => b.receipt.date.localeCompare(a.receipt.date));
+}
+
 function renderMedicinePrice(med,id) {
-  const lower = med.priceMin;
-  const upper = med.priceMax;
+  const history = medicinePurchaseHistory(med.id);
+  const prices = history.map(row => row.price);
+  const lower = prices.length ? Math.min(...prices) : med.priceMin;
+  const upper = prices.length ? Math.max(...prices) : med.priceMax;
   const money = value => priceFormatter.format(value / 100);
   const entered = lower != null || upper != null;
   const range = lower != null && upper != null ?
     (lower === upper ? money(lower) : money(lower) + ' – ' + money(upper)) :
     lower != null ? 'od ' + money(lower) : upper != null ? 'do ' + money(upper) : 'Brak ceny';
   return '<div class="medicine-price"><span>Cena za opak. <strong>' + range +
-    '</strong></span><button type="button" data-medicine-price="' + id + '">' +
-    (entered ? 'Zmień cenę' : 'Dodaj cenę') + '</button></div>';
+    '</strong></span>' + (history.length ? '' : '<button type="button" data-medicine-price="' + id + '">' +
+    (entered ? 'Zmień cenę' : 'Dodaj cenę') + '</button>') + '</div>' +
+    (history.length ? '<details class="medicine-purchase-history"><summary>Historia zakupów (' + history.length + ')</summary><ul>' +
+      history.map(({receipt,boxes,price}) => '<li><span>' + calendarFormat.format(new Date(receipt.date + 'T12:00:00')) +
+        ' · ' + boxes + ' opak. × ' + money(price) + '</span> <button type="button" data-history-receipt="' +
+        escapeHtml(receipt.id) + '">Paragon</button></li>').join('') + '</ul></details>' : '');
 }
 
 function openMedicinePrice(id) {
@@ -2384,34 +2418,101 @@ priceForm.addEventListener('submit',event => {
   status.textContent = storageNotice.hidden ? 'Zapisano cenę opakowania.' : 'Cena jest zapisana w otwartym widoku. Pobierz kopię danych.';
 });
 
+let editingReceiptId = '';
+
 function renderReceipts() {
   const list = receiptDialog.querySelector('#receipt-list');
-  const receipts = state.medicineReceipts || [];
+  const receipts = [...(state.medicineReceipts || [])].sort((a,b) => b.date.localeCompare(a.date));
   list.innerHTML = receipts.length ? '<ul class="receipt-list">' + receipts.map(item =>
     '<li><div><strong>' + escapeHtml(item.title) + '</strong><br><small>' +
-    calendarFormat.format(new Date(item.date + 'T12:00:00')) + '</small></div><div class="actions">' +
-    '<button type="button" data-open-receipt="' + escapeHtml(item.id) + '">Otwórz</button>' +
+    calendarFormat.format(new Date(item.date + 'T12:00:00')) + ' · Pozycje: ' + (item.items?.length || 0) +
+    '</small></div><div class="actions"><button type="button" data-open-receipt="' + escapeHtml(item.id) + '">Otwórz</button>' +
+    '<button type="button" data-edit-receipt="' + escapeHtml(item.id) + '">Popraw pozycje</button>' +
     '<button type="button" data-remove-receipt="' + escapeHtml(item.id) + '">Usuń</button></div></li>').join('') +
     '</ul>' : '<p class="muted">Brak zapisanych paragonów.</p>';
 }
 
+function appendReceiptRow(item) {
+  const rows = receiptForm.querySelector('#receipt-items');
+  if (rows.children.length >= 30) return;
+  const options = state.meds.map(med => ({id:med.id,name:med.name,label:med.name + ' · ' + String(med.mg || '')}));
+  if (item && !options.some(med => med.id === item.medId)) {
+    options.push({id:item.medId,name:item.name,label:item.name + ' (usunięty z listy)'});
+  }
+  const row = document.createElement('div');
+  row.className = 'receipt-item';
+  row.innerHTML = '<label>Lek<select name="med"><option value="">Wybierz lek</option>' +
+    options.map(med => '<option value="' + escapeHtml(med.id) + '"' +
+      (med.id === item?.medId ? ' selected' : '') + '>' + escapeHtml(med.label) + '</option>').join('') +
+    '</select></label><label>Opakowania<input name="boxes" type="number" min="1" max="10000" step="1" value="' +
+    (item?.boxes ?? 1) + '"></label><label>Cena za opak. (zł)<input name="price" inputmode="decimal" maxlength="10" value="' +
+    (item ? (item.price / 100).toFixed(2).replace('.',',') : '') + '"></label>' +
+    '<button type="button" data-remove-receipt-row>Usuń pozycję</button>';
+  row.querySelector('button').addEventListener('click',() => row.remove());
+  rows.append(row);
+}
+
+function resetReceiptForm(item) {
+  editingReceiptId = item?.id || '';
+  receiptForm.reset();
+  receiptForm.elements.receipt.required = !item;
+  receiptForm.elements.receiptDate.value = item?.date || localDay();
+  receiptForm.elements.receiptDate.max = localDay();
+  receiptForm.querySelector('#receipt-items').replaceChildren();
+  if (item?.items?.length) item.items.forEach(appendReceiptRow);
+  else if (state.meds.length) appendReceiptRow();
+  receiptForm.querySelector('[role="status"]').textContent = item ? 'Edytujesz paragon: ' + item.title : '';
+  receiptForm.querySelector('[data-cancel-receipt-edit]').hidden = !item;
+}
+
+function viewReceipt(item) {
+  const [header,data] = item.data.split(',');
+  const mime = header.slice(5,header.indexOf(';'));
+  const bytes = Uint8Array.from(atob(data),char => char.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes],{type:mime}));
+  window.open(url,'_blank','noopener,noreferrer');
+  setTimeout(() => URL.revokeObjectURL(url),60000);
+}
+
 document.querySelector('#close-medicine-price').addEventListener('click',() => medPriceDialog.close());
 document.querySelector('#close-receipts').addEventListener('click',() => receiptDialog.close());
+receiptForm.querySelector('[data-add-receipt-row]').addEventListener('click',() => appendReceiptRow());
+receiptForm.querySelector('[data-cancel-receipt-edit]').addEventListener('click',() => resetReceiptForm());
 
 receiptForm.addEventListener('submit',async event => {
   event.preventDefault();
   const file = receiptForm.elements.receipt.files[0];
   const feedback = receiptForm.querySelector('[role="status"]');
   const button = receiptForm.querySelector('[type="submit"]');
-  if (!file || button.disabled) return;
+  if (button.disabled) return;
+  const original = (state.medicineReceipts || []).find(item => item.id === editingReceiptId);
+  const rows = [];
+  for (const row of receiptForm.querySelectorAll('.receipt-item')) {
+    const medId = row.querySelector('[name="med"]').value;
+    const price = parseMedicinePrice(row.querySelector('[name="price"]').value);
+    const boxes = Number(row.querySelector('[name="boxes"]').value);
+    if (!medId && price == null) continue;
+    const name = state.meds.find(med => med.id === medId)?.name || original?.items?.find(item => item.medId === medId)?.name;
+    if (!name || price == null || !validMedicinePrice(price) || !Number.isSafeInteger(boxes) || boxes < 1 || boxes > 10000) {
+      feedback.textContent = 'W każdej wypełnionej pozycji wybierz lek i wpisz cenę oraz liczbę opakowań.';
+      return;
+    }
+    rows.push({medId,name,price,boxes});
+  }
+  const date = receiptForm.elements.receiptDate.value;
+  if (!isPurchaseDate(date) || date > localDay()) {
+    feedback.textContent = 'Sprawdź datę zakupu.';
+    return;
+  }
+  if (!file && !original) return;
   button.disabled = true;
   try {
-    let data;
-    if (['image/jpeg','image/png','image/webp'].includes(file.type)) {
+    let data = original?.data;
+    if (file && ['image/jpeg','image/png','image/webp'].includes(file.type)) {
       if (file.size > 12000000) throw new Error();
       const canvas = await preparePhoto(file);
       data = canvas.toDataURL('image/jpeg',.84);
-    } else {
+    } else if (file) {
       if (file.type !== 'application/pdf' || file.size > 2000000) throw new Error();
       data = await new Promise((resolve,reject) => {
         const reader = new FileReader();
@@ -2420,12 +2521,15 @@ receiptForm.addEventListener('submit',async event => {
         reader.readAsDataURL(file);
       });
     }
-    const item = {id:crypto.randomUUID(),date:localDay(),title:file.name.slice(0,160) || 'Paragon',data};
-    if (!validLabDocument(item)) throw new Error();
-    save({...state,medicineReceipts:[item,...(state.medicineReceipts || [])]});
-    receiptForm.reset();
+    const item = {id:original?.id || crypto.randomUUID(),date,
+      title:file?.name.slice(0,160) || original?.title || 'Paragon',data,items:rows};
+    if (!validMedicineReceipt(item)) throw new Error();
+    const receipts = state.medicineReceipts || [];
+    save({...state,medicineReceipts:original ? receipts.map(entry => entry.id === item.id ? item : entry) : [item,...receipts]});
+    resetReceiptForm();
     renderReceipts();
-    feedback.textContent = storageNotice.hidden ? 'Zapisano paragon.' : 'Paragon jest w otwartym widoku. Pobierz kopię danych.';
+    if (page === 'meds') render();
+    feedback.textContent = storageNotice.hidden ? 'Zapisano paragon i jego pozycje.' : 'Paragon jest w otwartym widoku. Pobierz kopię danych.';
   } catch {
     feedback.textContent = 'Wybierz zdjęcie JPG, PNG, WebP lub PDF do 2 MB.';
   } finally {
@@ -2437,19 +2541,19 @@ receiptDialog.querySelector('#receipt-list').addEventListener('click',event => {
   const button = event.target.closest('button');
   if (!button) return;
   const receipts = state.medicineReceipts || [];
-  const item = receipts.find(receipt => receipt.id === (button.dataset.openReceipt || button.dataset.removeReceipt));
+  const item = receipts.find(receipt => receipt.id === (button.dataset.openReceipt || button.dataset.editReceipt || button.dataset.removeReceipt));
   if (!item) return;
   if (button.dataset.removeReceipt) {
-    if (!confirm('Usunąć ten paragon?')) return;
+    if (!confirm('Usunąć paragon razem z pozycjami w historii zakupów?')) return;
     save({...state,medicineReceipts:receipts.filter(receipt => receipt.id !== item.id)});
+    if (editingReceiptId === item.id) resetReceiptForm();
     renderReceipts();
+    if (page === 'meds') render();
+  } else if (button.dataset.editReceipt) {
+    resetReceiptForm(item);
+    receiptForm.elements.receiptDate.focus();
   } else {
-    const [header,data] = item.data.split(',');
-    const mime = header.slice(5,header.indexOf(';'));
-    const bytes = Uint8Array.from(atob(data),char => char.charCodeAt(0));
-    const url = URL.createObjectURL(new Blob([bytes],{type:mime}));
-    window.open(url,'_blank','noopener,noreferrer');
-    setTimeout(() => URL.revokeObjectURL(url),60000);
+    viewReceipt(item);
   }
 });
 
@@ -2738,9 +2842,14 @@ view.addEventListener('click', async event => {
     openMedicinePrice(button.dataset.medicinePrice);
     return;
   }
+  if (button.dataset.historyReceipt) {
+    const item = (state.medicineReceipts || []).find(receipt => receipt.id === button.dataset.historyReceipt);
+    if (item) viewReceipt(item);
+    return;
+  }
   if ('openReceipts' in button.dataset) {
+    resetReceiptForm();
     renderReceipts();
-    receiptForm.querySelector('[role="status"]').textContent = '';
     receiptDialog.showModal();
     return;
   }
