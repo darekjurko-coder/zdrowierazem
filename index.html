@@ -323,6 +323,19 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .health-panel thead{background:#edf1fd;color:#344067}
 .health-panel td button{font-size:.875rem;padding:6px 9px}
 .health-panel [data-health-status]:empty{display:none}
+.lab-cards{display:grid;gap:8px}
+.lab-card{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:white}
+.lab-card h4{margin:0;padding:8px 11px;background:#edf2ff;color:#253673;font-size:.95rem}
+.lab-card table{min-width:0;width:100%;margin:0}
+.lab-card th,.lab-card td{padding:6px 10px;font-size:.9rem;overflow-wrap:anywhere}
+.lab-card thead th{background:#f8faff;font-size:.78rem;color:var(--muted)}
+.lab-card td:last-child,.lab-card th:last-child{text-align:right}
+.lab-card tbody th{width:53%}
+.lab-card td strong{color:#172b66;font-size:1rem}
+.lab-card tbody tr:last-child>*{border-bottom:0}
+.lab-editor{margin-top:12px}.lab-editor summary{cursor:pointer;color:#3445a3;font-weight:700}
+.lab-editor[open] summary{margin-bottom:10px}
+#lab-feedback:empty{display:none}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -1033,6 +1046,22 @@ function renderHomeKit() {
     (active ? '<button type="button" data-kit-cancel>Anuluj</button><button type="button" class="purchase-remove" data-kit-delete>Usuń produkt</button>' : '') +
     '</div></form></section>';
 }
+function labCards(records) {
+  const groups = new Map();
+  for (const item of records) {
+    if (!groups.has(item.date)) groups.set(item.date,[]);
+    groups.get(item.date).push(item);
+  }
+  return [...groups].sort(([first],[second]) => second.localeCompare(first)).map(([date,items]) =>
+    '<article class="lab-card"><h4>Badanie z ' + calendarFormat.format(new Date(date + 'T12:00:00')) + '</h4>' +
+    '<table aria-label="Wyniki z ' + escapeHtml(date) + '"><thead><tr><th scope="col">Parametr</th>' +
+    '<th scope="col">Wynik</th><th scope="col"><span class="sr">Działania</span></th></tr></thead><tbody>' +
+    items.map(item => '<tr><th scope="row">' + escapeHtml(item.name) + '</th><td><strong>' +
+      escapeHtml(item.result) + '</strong> <small>' + escapeHtml(item.unit) +
+      '</small></td><td><button type="button" aria-label="Edytuj wynik: ' + escapeHtml(item.name) +
+      '" data-health-edit="labResults" data-health-id="' + escapeHtml(item.id) + '">Edytuj</button></td></tr>').join('') +
+    '</tbody></table></article>').join('');
+}
 function healthSection(kind) {
   const lab = kind === 'labResults';
   const fields = healthFields(kind);
@@ -1042,23 +1071,30 @@ function healthSection(kind) {
   const inputs = fields.map(([key,label,unit]) => '<label><span>' + label + (unit ? ' <small>(' + unit + ')</small>' : '') +
     '</span><input name="' + key + '"' + (lab ? (key === 'unit' ? '' : ' required') : ' inputmode="decimal"') +
     ' maxlength="' + (lab ? 100 : 16) + '" value="' + escapeHtml(lab ? active?.[key] || '' : (active?.[key] || '').replace('.',',')) + '"></label>').join('');
-  const headers = lab ? fields : [['pressure','Ciśnienie','mmHg'],...homeFields.slice(2)];
-  const rows = records.slice().sort((a,b) => b.date.localeCompare(a.date)).map(item => {
+  const headers = [['pressure','Ciśnienie','mmHg'],...homeFields.slice(2)];
+  const rows = lab ? '' : records.slice().sort((a,b) => b.date.localeCompare(a.date)).map(item => {
     const cells = headers.map(([key]) => {
       const value = key === 'pressure' ? (item.upper ? item.upper + ' / ' + item.lower : '') : item[key];
-      return '<td>' + escapeHtml((lab ? value : value.replaceAll('.',',')) || '—') + '</td>';
+      return '<td>' + escapeHtml(value.replaceAll('.',',') || '—') + '</td>';
     }).join('');
     return '<tr><th scope="row">' + calendarFormat.format(new Date(item.date + 'T12:00:00')) + '</th>' + cells +
       '<td><button type="button" data-health-edit="' + kind + '" data-health-id="' + escapeHtml(item.id) + '">Edytuj</button></td></tr>';
   }).join('');
   const title = lab ? 'Wyniki badań krwi' : 'Pomiary domowe';
   const button = active ? 'Zapisz zmianę' : lab ? 'Zapisz wynik' : 'Zapisz pomiar';
-  return '<section class="panel health-panel"><h3>' + title + '</h3><form id="health-' + kind + '">' +
+  const editorForm = '<form id="health-' + kind + '">' +
     '<div class="health-fields"><label>Data <input name="date" type="date" required max="' + today + '" value="' +
     escapeHtml(active?.date || today) + '"></label>' + inputs + '</div><div class="actions">' +
     '<button type="button" class="primary" data-health-save="' + kind + '">' + button + '</button>' +
     (active ? '<button type="button" data-health-cancel="' + kind + '">Anuluj</button><button type="button" class="purchase-remove" data-health-delete="' + kind + '">Usuń wpis</button>' : '') +
-    '</div><p data-health-status role="status"></p></form>' +
+    '</div><p data-health-status role="status"></p></form>';
+  if (lab) {
+    return '<section class="panel health-panel"><h3>Wyniki badań krwi</h3>' +
+      (records.length ? '<div class="lab-cards">' + labCards(records) + '</div>' : '<p class="muted">Brak zapisanych wyników.</p>') +
+      '<details class="lab-editor"' + (active ? ' open' : '') + '><summary>' + (active ? 'Edytuj wynik' : 'Dodaj wynik badania') +
+      '</summary>' + editorForm + '</details><p id="lab-feedback" role="status"></p></section>';
+  }
+  return '<section class="panel health-panel"><h3>' + title + '</h3>' + editorForm +
     (rows ? '<div class="scroll"><table aria-label="' + title + '"><thead><tr><th scope="col">Data</th>' +
     headers.map(([,label,unit]) => '<th scope="col">' + label + (unit ? ' (' + unit + ')' : '') + '</th>').join('') +
     '<th scope="col">Działania</th></tr></thead><tbody>' + rows + '</tbody></table></div>' :
@@ -1097,7 +1133,7 @@ function render() {
   } else if (page === 'kit') {
     renderHomeKit();
   } else {
-    view.innerHTML = '<h2>Pomiary i opieka</h2>' + healthSection('measurements') + healthSection('labResults');
+    view.innerHTML = '<h2>Pomiary i opieka</h2>' + healthSection('labResults') + healthSection('measurements');
   }
 }
 const scanStatus = document.querySelector('#scanStatus');
@@ -1451,7 +1487,7 @@ view.addEventListener('click', async event => {
     save({...state,[kind]:next});
     delete healthEdit[kind];
     render();
-    const box = view.querySelector('#health-' + kind + ' [data-health-status]');
+    const box = view.querySelector(kind === 'labResults' ? '#lab-feedback' : '#health-' + kind + ' [data-health-status]');
     box.textContent = button.dataset.healthDelete ? 'Usunięto wpis.' : 'Zapisano wpis.';
     return;
   }
