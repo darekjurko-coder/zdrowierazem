@@ -451,7 +451,6 @@ main.facility-workspace{max-width:none;padding-inline:clamp(12px,1.8vw,32px)}
 <nav aria-label="Widoki">
 <button data-view="prepare"><span aria-hidden="true">▤</span>Naszykuj lekarstwa</button>
 <button data-view="today"><span aria-hidden="true">◷</span>Dzisiaj</button>
-<button data-view="meds"><span aria-hidden="true">▱</span>Moje leki</button>
 <button data-view="request"><span aria-hidden="true">✉</span>Prośba o receptę</button>
 <button data-view="care"><span aria-hidden="true">▤</span>Moje choroby i badania</button>
 <button data-view="kit"><span aria-hidden="true">✚</span>Moja apteczka domowa</button>
@@ -1141,6 +1140,15 @@ function requirePatientName() {
   status.textContent = 'Wpisz imię i nazwisko pacjenta.';
   return false;
 }
+function kitNavigation() {
+  const personal = page === 'meds';
+  const filters = Object.entries(kitTypes).map(([type,label]) => '<button type="button" data-kit-type="' + type +
+    '" aria-pressed="' + (!personal && type === kitType) + '">' + label + '</button>').join('');
+  return '<section class="panel"><h2>Moja apteczka domowa</h2><div class="kit-filters" role="group" aria-label="Zakładki apteczki">' +
+    '<button type="button" data-kit-medicines aria-pressed="' + personal + '">Moje leki</button>' +
+    filters + '</div></section>';
+}
+
 function renderHomeKit() {
   const items = state.homeKit || [];
   const active = items.find(item => item.id === kitEditId);
@@ -1153,15 +1161,13 @@ function renderHomeKit() {
     if (!groups.has(group)) groups.set(group,[]);
     groups.get(group).push(item);
   }
-  const filters = Object.entries(kitTypes).map(([type,label]) => '<button data-kit-type="' + type + '" aria-pressed="' + (type === kitType) + '">' + label + '</button>').join('');
   const sections = [...groups].sort(([first],[second]) => first.localeCompare(second,'pl')).map(([group,rows]) =>
     '<section class="panel kit-group"><h3>' + escapeHtml(group) + '</h3><div class="scroll"><table aria-label="' + escapeHtml(group) +
     '"><thead><tr><th scope="col">Produkt</th><th scope="col">Postać</th><th scope="col">Zapas</th><th scope="col">Ważność</th><th scope="col">Działania</th></tr></thead><tbody>' +
     rows.map(item => '<tr><th scope="row">' + escapeHtml(item.name) + '</th><td>' + kitTypes[item.type] +
       '</td><td>' + escapeHtml(item.quantity || '—') + '</td><td>' + (item.expiry ? calendarFormat.format(new Date(item.expiry + 'T12:00:00')) : '—') +
       '</td><td><button data-kit-edit="' + escapeHtml(item.id) + '">Edytuj</button></td></tr>').join('') + '</tbody></table></div></section>').join('');
-  view.innerHTML = '<section class="panel"><h2>Moja apteczka domowa</h2><div class="kit-filters" role="group" aria-label="Rodzaj produktu">' + filters +
-    '</div></section>' + (sections || '<p class="panel muted">W tej kategorii nie ma jeszcze produktów.</p>') +
+  view.innerHTML = kitNavigation() + (sections || '<p class="panel muted">W tej kategorii nie ma jeszcze produktów.</p>') +
     '<section class="panel"><h3>' + (active ? 'Edytuj produkt' : 'Dodaj produkt') + '</h3><form id="kit-form"><div class="kit-fields">' +
     '<label>Nazwa produktu<input name="name" required maxlength="120" value="' + escapeHtml(fields.name) + '"></label>' +
     '<label>Postać<select name="type">' + Object.entries(kitTypes).slice(1).map(([type,label]) => '<option value="' + type + '"' +
@@ -2039,14 +2045,14 @@ function render() {
   reconcileStock(renderedDay);
   renderClinicHeader();
   document.querySelectorAll('nav button').forEach(button => {
-    const active = button.dataset.view === page;
+    const active = button.dataset.view === (page === 'meds' ? 'kit' : page);
     button.setAttribute('aria-current', active ? 'page' : 'false');
     if (active) document.querySelector('#activeSection').textContent = button.lastChild.textContent.trim();
   });
   if (page === 'prepare') {
     renderPreparation();
   } else if (page === 'meds' || page === 'today') {
-    view.innerHTML = renderMedicineTable({today:page === 'today'});
+    view.innerHTML = (page === 'meds' ? kitNavigation() : '') + renderMedicineTable({today:page === 'today'});
   } else if (page === 'request') {
     const rows = requestedMedicines();
     const lines = rows.map(({med,packs}) => '<tr><th scope="row">' + escapeHtml(med.name) + '</th><td>' + strength(med) +
@@ -2238,7 +2244,7 @@ function edit(id) {
 }
 document.querySelector('nav').addEventListener('click', event => {
   if (!event.target.dataset.view) return;
-  page = event.target.dataset.view;
+  page = event.target.dataset.view === 'kit' ? 'meds' : event.target.dataset.view;
   requestMedId = '';
   status.textContent = '';
   render();
@@ -2580,7 +2586,14 @@ view.addEventListener('click', async event => {
     status.textContent = 'Dodano placówkę do listy w nagłówku.';
     return;
   }
+  if ('kitMedicines' in button.dataset) {
+    page = 'meds';
+    render();
+    view.querySelector('[data-kit-medicines]')?.focus();
+    return;
+  }
   if (button.dataset.kitType) {
+    page = 'kit';
     kitType = button.dataset.kitType;
     kitEditId = '';
     render();
@@ -2721,7 +2734,9 @@ view.addEventListener('click', async event => {
     return;
   }
   if ('requestBack' in button.dataset) {
-    document.querySelector('nav [data-view="meds"]').click();
+    page = 'meds';
+    render();
+    view.querySelector('[data-kit-medicines]')?.focus();
     return;
   }
   if ('printRequest' in button.dataset) {
