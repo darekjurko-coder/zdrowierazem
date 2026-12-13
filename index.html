@@ -194,6 +194,8 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .account-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto;flex:none}
 .entry-back{padding:7px 12px;white-space:nowrap}
 @media(max-width:590px){.context-bar{flex-wrap:wrap}.entry-back{padding:7px 9px}}
+.unified-table .info-toggle,.med-tile .info-toggle{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:5px 9px!important;font-size:13px!important;line-height:1.25;margin-top:8px;white-space:normal;text-align:left}
+.unified-table .table-med{align-items:flex-start}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -553,7 +555,7 @@ function renderMedicineTable({today = false, request = false} = {}) {
     const details = detailsFields(med,id);
     const visibility = expanded ? '' : ' hidden';
     const name = '<strong>' + escapeHtml(med.name) + '</strong><div class="muted">' + strength(med) + '</div>' +
-      (med.purpose ? '<div>' + escapeHtml(med.purpose) + '</div>' : '') + toggle;
+      (med.purpose ? '<div>' + escapeHtml(med.purpose) + '</div>' : '');
     const dosage = (med.dose === null ? 'Dawka do wpisania' : '<strong>' + med.dose + (med.dose === 1 ? ' tabletka' : ' tabl.') + '</strong>') +
       '<br>' + schedule(med);
     const inventory = stock + '<div class="muted">W opakowaniu: ' + med.pack + ' tabl.</div>';
@@ -568,7 +570,7 @@ function renderMedicineTable({today = false, request = false} = {}) {
         actions + '</div><div id= + target + ' + visibility + '>' + details + '</div></li>';
     }
     return '<tr role="row"><th scope="row" role="rowheader"><div class="table-med">' + editablePhoto(med) +
-      '<div>' + name + '</div></div></th>' +
+      '<div>' + name + '</div></div>' + toggle + '</th>' +
       '<td role="cell"><span class="mobile-label">Dawkowanie</span><div class="dose">' + dosage + '</div></td>' +
       '<td role="cell"><span class="mobile-label">Dzisiejszy stan leków</span>' + inventory + '</td>' +
       '<td role="cell"><span class="mobile-label">Zamów lekarstwa</span>' + order + '</td>' +
