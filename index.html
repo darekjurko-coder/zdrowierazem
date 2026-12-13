@@ -318,6 +318,11 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 @media(max-width:590px){.prep-daily{grid-column:1/-1;grid-row:auto}.prep-count{grid-row:1;align-self:start}}
 .as-needed-option{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:8px 10px;background:#edf2ff;border-radius:8px}
 .as-needed-option input{width:18px;height:18px;accent-color:#424fd3}
+.health-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
+.health-fields label{align-content:end}.health-fields small{font-weight:500}
+.health-panel thead{background:#edf1fd;color:#344067}
+.health-panel td button{font-size:.875rem;padding:6px 9px}
+.health-panel [data-health-status]:empty{display:none}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -351,7 +356,7 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 <p id="storageNotice" class="notice" role="status" hidden></p>
 <details class="panel backup-panel">
 <summary>Kopia danych</summary>
-<p>Plik kopii zawiera Twoje leki, domową apteczkę, dawkowanie, zapasy, zdjęcia i historię potwierdzeń. Przechowuj go w prywatnym miejscu.</p>
+<p>Plik kopii zawiera Twoje leki, domową apteczkę, dawkowanie, zapasy, zdjęcia, pomiary i wyniki badań. Przechowuj go w prywatnym miejscu.</p>
 <div class="actions"><button type="button" id="exportBackup">Zapisz dane</button><button type="button" id="importBackup">Wczytaj kopię danych</button></div>
 <input type="file" id="backupFile" accept=".json,application/json" hidden>
 <div id="backupTextPanel" hidden>
@@ -418,7 +423,9 @@ const key = 'moj-opiekun-zdrowia-v1';
 const kitTypes = {all:'Wszystkie',ointment:'Maści i kremy',tablets:'Tabletki i kapsułki',liquid:'Płyny i syropy',dressings:'Materiały opatrunkowe',other:'Inne'};
 let kitType = 'all';
 let kitEditId = '';
-let state = {meds:[], taken:{}, clinic:'', homeKit:[]};
+const homeFields = [['upper','Ciśnienie górne','mmHg'],['lower','Ciśnienie dolne','mmHg'],['pulse','Puls','ud./min'],['glucose','Glukoza','mg/dl'],['weight','Masa ciała','kg'],['uric','Kwas moczowy','mg/dl']];
+let healthEdit = {};
+let state = {meds:[], taken:{}, clinic:'', homeKit:[], measurements:[], labResults:[]};
 try {
   const saved = JSON.parse(localStorage.getItem(key));
   if (saved && validBackup(saved)) state = saved;
@@ -574,7 +581,21 @@ function validKit(items) {
     ['name','use','quantity','expiry'].every(key => typeof item[key] === 'string') &&
     (!item.expiry || isPurchaseDate(item.expiry)));
 }
+function healthFields(kind) {
+  return kind === 'labResults' ? [['name','Nazwa parametru',''],['result','Wynik',''],['unit','Jednostka','']] : homeFields;
+}
+function validHealthEntry(entry, kind) {
+  if (!entry || typeof entry.id !== 'string' || !isPurchaseDate(entry.date)) return false;
+  const values = healthFields(kind).map(([key]) => entry[key]);
+  if (!values.every(value => typeof value === 'string')) return false;
+  return kind === 'labResults' ? Boolean(entry.name.trim() && entry.result.trim()) :
+    values.every(value => value === '' || (/^\d+(?:\.\d+)?$/.test(value) && Number.isFinite(Number(value)) && Number(value) > 0)) &&
+    values.some(Boolean) && Boolean(entry.upper) === Boolean(entry.lower);
+}
 function validBackup(data) {
+  for (const kind of ['measurements','labResults']) {
+    if (data?.[kind] !== undefined && (!Array.isArray(data[kind]) || !data[kind].every(entry => validHealthEntry(entry,kind)))) return false;
+  }
   if (data?.homeKit !== undefined && !validKit(data.homeKit)) return false;
   const validNumber = value => Number.isSafeInteger(value) && value >= 0;
   if (!data || !Array.isArray(data.meds) || typeof data.clinic !== 'string' ||
@@ -649,8 +670,8 @@ function restoreBackup(text) {
     return;
   }
   if (!confirm('Wczytać kopię i zastąpić dane otwarte w aplikacji?')) return;
-  const {meds,taken,clinic,deductions = {},homeKit = []} = backup.data;
-  save({meds,taken,clinic,deductions,homeKit});
+  const {meds,taken,clinic,deductions = {},homeKit = [],measurements = [],labResults = []} = backup.data;
+  save({meds,taken,clinic,deductions,homeKit,measurements,labResults});
   page = 'meds';
   requestMedId = '';
   render();
@@ -1012,6 +1033,37 @@ function renderHomeKit() {
     (active ? '<button type="button" data-kit-cancel>Anuluj</button><button type="button" class="purchase-remove" data-kit-delete>Usuń produkt</button>' : '') +
     '</div></form></section>';
 }
+function healthSection(kind) {
+  const lab = kind === 'labResults';
+  const fields = healthFields(kind);
+  const records = state[kind] || [];
+  const active = records.find(item => item.id === healthEdit[kind]);
+  const today = localDay();
+  const inputs = fields.map(([key,label,unit]) => '<label><span>' + label + (unit ? ' <small>(' + unit + ')</small>' : '') +
+    '</span><input name="' + key + '"' + (lab ? (key === 'unit' ? '' : ' required') : ' inputmode="decimal"') +
+    ' maxlength="' + (lab ? 100 : 16) + '" value="' + escapeHtml(lab ? active?.[key] || '' : (active?.[key] || '').replace('.',',')) + '"></label>').join('');
+  const headers = lab ? fields : [['pressure','Ciśnienie','mmHg'],...homeFields.slice(2)];
+  const rows = records.slice().sort((a,b) => b.date.localeCompare(a.date)).map(item => {
+    const cells = headers.map(([key]) => {
+      const value = key === 'pressure' ? (item.upper ? item.upper + ' / ' + item.lower : '') : item[key];
+      return '<td>' + escapeHtml((lab ? value : value.replaceAll('.',',')) || '—') + '</td>';
+    }).join('');
+    return '<tr><th scope="row">' + calendarFormat.format(new Date(item.date + 'T12:00:00')) + '</th>' + cells +
+      '<td><button type="button" data-health-edit="' + kind + '" data-health-id="' + escapeHtml(item.id) + '">Edytuj</button></td></tr>';
+  }).join('');
+  const title = lab ? 'Wyniki badań krwi' : 'Pomiary domowe';
+  const button = active ? 'Zapisz zmianę' : lab ? 'Zapisz wynik' : 'Zapisz pomiar';
+  return '<section class="panel health-panel"><h3>' + title + '</h3><form id="health-' + kind + '">' +
+    '<div class="health-fields"><label>Data <input name="date" type="date" required max="' + today + '" value="' +
+    escapeHtml(active?.date || today) + '"></label>' + inputs + '</div><div class="actions">' +
+    '<button type="button" class="primary" data-health-save="' + kind + '">' + button + '</button>' +
+    (active ? '<button type="button" data-health-cancel="' + kind + '">Anuluj</button><button type="button" class="purchase-remove" data-health-delete="' + kind + '">Usuń wpis</button>' : '') +
+    '</div><p data-health-status role="status"></p></form>' +
+    (rows ? '<div class="scroll"><table aria-label="' + title + '"><thead><tr><th scope="col">Data</th>' +
+    headers.map(([,label,unit]) => '<th scope="col">' + label + (unit ? ' (' + unit + ')' : '') + '</th>').join('') +
+    '<th scope="col">Działania</th></tr></thead><tbody>' + rows + '</tbody></table></div>' :
+    '<p class="muted">Brak zapisanych wpisów.</p>') + '</section>';
+}
 function render() {
   hidePackagePreview();
   renderedDay = localDay();
@@ -1045,7 +1097,7 @@ function render() {
   } else if (page === 'kit') {
     renderHomeKit();
   } else {
-    view.innerHTML = '<div class="grid"><section class="card"><h2>Pomiary</h2><p>Plan integracji obejmuje ciśnienie, glukozę, tętno, wagę i saturację. Wyniki będą mogły trafiać do historii pacjenta z kompatybilnych urządzeń.</p></section><section class="card"><h2>Opieka rodzinna</h2><p>Projekt przewiduje zaproszenie opiekuna i nadanie mu dostępu przez pacjenta do wybranych informacji o dawkach, zapasach lub pomiarach.</p></section><section class="card"><h2>Obsługa głosowa</h2><p>Projekt przewiduje przypomnienia oraz odczyt godzin przyjmowania i stanu zapasów.</p></section></div>';
+    view.innerHTML = '<h2>Pomiary i opieka</h2>' + healthSection('measurements') + healthSection('labResults');
   }
 }
 const scanStatus = document.querySelector('#scanStatus');
@@ -1362,6 +1414,45 @@ view.addEventListener('click', async event => {
     }
     calendar.innerHTML = purchaseCalendar(med);
     calendar.querySelector(focus)?.focus();
+    return;
+  }
+  if (button.dataset.healthEdit || button.dataset.healthCancel) {
+    const kind = button.dataset.healthEdit || button.dataset.healthCancel;
+    healthEdit[kind] = button.dataset.healthId || '';
+    render();
+    view.querySelector('#health-' + kind + ' input')?.focus();
+    return;
+  }
+  if (button.dataset.healthSave || button.dataset.healthDelete) {
+    const kind = button.dataset.healthSave || button.dataset.healthDelete;
+    const records = state[kind] || [];
+    const editingRecord = records.find(item => item.id === healthEdit[kind]);
+    let next;
+    if (button.dataset.healthDelete) {
+      if (!editingRecord || !confirm('Usunąć ten wpis z historii?')) return;
+      next = records.filter(item => item.id !== editingRecord.id);
+    } else {
+      const currentForm = button.closest('form');
+      if (!currentForm.reportValidity()) return;
+      const data = new FormData(currentForm);
+      const entry = {id:editingRecord?.id || (globalThis.crypto?.randomUUID?.() || String(Date.now())),date:String(data.get('date'))};
+      for (const [key] of healthFields(kind)) {
+        const value = String(data.get(key) || '').trim();
+        entry[key] = kind === 'labResults' ? value : value.replace(',','.');
+      }
+      if (!validHealthEntry(entry,kind) || entry.date > localDay()) {
+        currentForm.querySelector('[data-health-status]').textContent = kind === 'labResults' ?
+          'Wpisz datę badania, nazwę parametru i wynik.' :
+          'Wpisz przynajmniej jeden dodatni wynik. Przy ciśnieniu uzupełnij obie wartości.';
+        return;
+      }
+      next = editingRecord ? records.map(item => item.id === entry.id ? entry : item) : [...records,entry];
+    }
+    save({...state,[kind]:next});
+    delete healthEdit[kind];
+    render();
+    const box = view.querySelector('#health-' + kind + ' [data-health-status]');
+    box.textContent = button.dataset.healthDelete ? 'Usunięto wpis.' : 'Zapisano wpis.';
     return;
   }
   if (button.dataset.kitType) {
