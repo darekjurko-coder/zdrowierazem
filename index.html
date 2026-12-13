@@ -249,6 +249,10 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .purchase-entry [data-purchase-status]:empty{display:none}
 .purchase-entry input:focus-visible{outline:2px solid #5366d8;outline-offset:1px}
 @media(max-width:600px){.purchase-entry{padding:10px}.purchase-record{grid-template-columns:1fr 1fr}.purchase-record-actions{grid-column:1/-1}}
+.stock-count-row{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:12px}
+.stock-count-row label{min-width:0;margin:0}
+.stock-count-row button{min-height:44px;white-space:nowrap;justify-self:start}
+@media(max-width:650px){.stock-count-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -643,10 +647,10 @@ function stockCountFields(med, id) {
     '</th><td>' + item.boxes + '</td><td>' + item.loose + '</td><td>' + (item.boxes * item.pack + item.loose) + '</td></tr>').join('');
   return '<details class="info-disclosure" data-note-section="stock"><summary>Inwentaryzacja zapasu</summary>' +
     '<p class="muted">Wpisz stan policzony w dniu wizyty. Najnowszy pomiar zastępuje szacowany zapas. Dawki będą odejmowane od następnego dnia po pomiarze.</p>' +
-    '<div class="info-fields"><label>Data pomiaru<input data-count-field="date" type="date" value="' + localDay() + '" max="' + localDay() + '"></label>' +
+    '<div class="stock-count-row"><label>Data pomiaru<input data-count-field="date" type="date" value="' + localDay() + '" max="' + localDay() + '"></label>' +
     '<label>Pełne opakowania<input data-count-field="boxes" type="number" min="0" max="10000" step="1" inputmode="numeric" placeholder="0"></label>' +
-    '<label>Luźne tabletki<input data-count-field="loose" type="number" min="0" max="10000" step="1" inputmode="numeric" placeholder="0"></label></div>' +
-    '<div class="actions"><button type="button" class="primary" data-save-count="' + id + '">Zapisz stan</button></div><p data-count-status role="status"></p>' +
+    '<label>Luźne tabletki<input data-count-field="loose" type="number" min="0" max="10000" step="1" inputmode="numeric" placeholder="0"></label>' +
+    '<button type="button" class="primary" data-save-count="' + id + '">Zapisz stan</button></div><p data-count-status role="status"></p>' +
     (history ? '<div class="scroll"><table class="count-history" aria-label="Historia pomiarów zapasu"><thead><tr><th scope="col">Data pomiaru</th><th scope="col">Pełne opakowania</th><th scope="col">Luźne tabletki</th><th scope="col">Razem tabletek</th></tr></thead><tbody>' +
     history + '</tbody></table></div>' : '') + '</details>';
 }
