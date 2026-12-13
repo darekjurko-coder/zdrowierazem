@@ -194,6 +194,13 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .info-leaflet textarea{min-height:145px}
 .info-fields input,.info-fields textarea,.info-leaflet textarea{font-weight:400}
 @media(max-width:590px){.info-fields{grid-template-columns:1fr}}
+.calendar-toolbar{margin-bottom:12px}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.calendar-grid>span{font-size:.875rem;color:var(--muted)}
+.calendar-day{min-height:44px;padding:4px}
+.calendar-day small{display:block;color:inherit;font-size:.75rem}
+.calendar-day[aria-current=date]{border-color:#6179d5}
+.calendar-day[aria-pressed=true]{background:#e8edff;border-color:#5366d8;color:#203e9c}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -213,6 +220,7 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 <nav aria-label="Widoki">
 <button data-view="prepare"><span aria-hidden="true">▤</span>Naszykuj lekarstwa</button>
 <button data-view="today"><span aria-hidden="true">◷</span>Dzisiaj</button>
+<button data-view="calendar"><span aria-hidden="true">▦</span>Kalendarz</button>
 <button data-view="meds"><span aria-hidden="true">▱</span>Moje leki</button>
 <button data-view="request"><span aria-hidden="true">✉</span>Prośba o receptę</button>
 <button data-view="more"><span aria-hidden="true">♡</span>Pomiary i opieka</button>
@@ -301,7 +309,10 @@ let prepDays = 14;
 let prepIndex = 0;
 let touchStart = null;
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
-const localDay = () => new Date().toLocaleDateString('sv-SE');
+const localDay = (date = new Date()) => date.toLocaleDateString('sv-SE');
+let calendarDate = localDay();
+const calendarFormat = new Intl.DateTimeFormat('pl-PL',{dateStyle:'long'});
+const calendarMonth = new Intl.DateTimeFormat('pl-PL',{month:'long',year:'numeric'});
 const strength = med => escapeHtml(typeof med.mg === 'number' ? med.mg + ' mg' : med.mg);
 function schedule(med) {
   if (!med.times.length) return 'Pora do wpisania';
@@ -554,7 +565,9 @@ function renderMedicineTable({today = false, request = false} = {}) {
       (med.purpose ? '<div>' + escapeHtml(med.purpose) + '</div>' : '');
     const dosage = (med.dose === null ? 'Dawka do wpisania' : '<strong>' + med.dose + (med.dose === 1 ? ' tabletka' : ' tabl.') + '</strong>') +
       '<br>' + schedule(med);
-    const inventory = stock + '<div class="muted">W opakowaniu: ' + med.pack + ' tabl.</div>';
+    const stockDate = /^\d{4}-\d{2}-\d{2}$/.test(med.stockDate || '') ? med.stockDate : '';
+    const inventory = stock + '<div class="muted">W opakowaniu: ' + med.pack + ' tabl.</div>' +
+      (stockDate ? '<small>Aktualizacja zapasu: <time datetime="' + stockDate + '">' + stockDate + '</time></small>' : '');
     const actions = coverage + '<div class="actions">' + doses +
       '<button class="primary" data-order-med="' + id + '"' + (med.draft ? ' disabled' : '') + '>Zamów na 2 miesiące</button>' +
       '<button data-edit="' + id + '">' + (med.draft ? 'Uzupełnij dane' : 'Edytuj') + '</button></div>';
@@ -583,6 +596,34 @@ function renderMedicineTable({today = false, request = false} = {}) {
     layoutTools + (rows ? listing : '<p class="empty">Dodaj pierwszy lek, aby ułożyć harmonogram.</p>') +
     (!request && rows ? '<div class="actions"><button class="primary" data-open-request>Przygotuj prośbę do przychodni</button></div>' : '') + '</section>';
 }
+function renderCalendar() {
+  const today = localDay();
+  const day = new Date(calendarDate + 'T12:00:00');
+  const first = new Date(day.getFullYear(),day.getMonth(),1,12);
+  const blanks = (first.getDay()+6)%7;
+  const length = new Date(day.getFullYear(),day.getMonth()+1,0,12).getDate();
+  const cells = Array.from({length},(_,index) => {
+    const date = localDay(new Date(day.getFullYear(),day.getMonth(),index+1,12));
+    const count = Object.values(state.taken[date] || {}).flat().length;
+    return '<button type="button" class="calendar-day" data-calendar-date="' + date + '" aria-pressed="' +
+      (date === calendarDate) + '"' + (date === today ? ' aria-current="date"' : '') + ' aria-label="' +
+      calendarFormat.format(new Date(date + 'T12:00:00')) + (count ? ', zapisane dawki: ' + count : '') +
+      '">' + (index+1) + (count ? '<small>' + count + ' ✓</small>' : '') + '</button>';
+  }).join('');
+  const entries = Object.entries(state.taken[calendarDate] || {}).flatMap(([id,times]) => {
+    const med = state.meds.find(item => item.id === id);
+    return times.map(time => ({time,name:med?.name || 'Lek usunięty z listy'}));
+  }).sort((a,b) => a.time.localeCompare(b.time));
+  view.innerHTML = '<section class="panel"><div class="top calendar-toolbar"><h2>Kalendarz leków</h2><button data-calendar-today>Dzisiaj</button></div>' +
+    '<div class="top calendar-toolbar"><button data-calendar-step="-1" aria-label="Poprzedni miesiąc">‹</button><strong>' +
+    calendarMonth.format(day) + '</strong><button data-calendar-step="1" aria-label="Następny miesiąc">›</button></div>' +
+    '<div class="calendar-grid">' + ['Pn','Wt','Śr','Cz','Pt','So','Nd'].map(label => '<span>' + label + '</span>').join('') +
+    '<span aria-hidden="true"></span>'.repeat(blanks) + cells + '</div></section>' +
+    '<section class="panel"><h3>Przyjęte leki · ' + calendarFormat.format(day) + '</h3>' +
+    (entries.length ? '<ul>' + entries.map(item => '<li>' + escapeHtml(item.time) + ' · ' + escapeHtml(item.name) + '</li>').join('') + '</ul>' :
+      '<p class="muted">Brak potwierdzonych przyjęć w tym dniu.</p>') +
+    '<button data-calendar-log>Przejdź do dzisiejszych dawek</button></section>';
+}
 function render() {
   document.querySelectorAll('nav button').forEach(button => {
     const active = button.dataset.view === page;
@@ -591,6 +632,8 @@ function render() {
   });
   if (page === 'prepare') {
     renderPreparation();
+  } else if (page === 'calendar') {
+    renderCalendar();
   } else if (page === 'meds' || page === 'today') {
     view.innerHTML = renderMedicineTable({today:page === 'today'});
   } else if (page === 'request') {
@@ -807,7 +850,7 @@ async function saveMedicine() {
       });
     } catch { editorStatus.textContent = 'Nie udało się odczytać zdjęcia.'; return; }
   }
-  const med = {id:old ? old.id : (globalThis.crypto?.randomUUID?.() || String(Date.now())), name, purpose:data.get('purpose').trim(), times, photo, mg:data.get('mg').trim()};
+  const med = {stockDate:localDay(), id:old ? old.id : (globalThis.crypto?.randomUUID?.() || String(Date.now())), name, purpose:data.get('purpose').trim(), times, photo, mg:data.get('mg').trim()};
   if (old?.notes) med.notes = old.notes;
   for (const field of ['dose','pack','boxes']) med[field] = Number(data.get(field));
   med.loose = Number(data.get('loose') || 0);
@@ -841,6 +884,21 @@ view.addEventListener('submit', event => {
 view.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button) return;
+  if ('calendarDate' in button.dataset || 'calendarStep' in button.dataset || 'calendarToday' in button.dataset) {
+    if ('calendarDate' in button.dataset) calendarDate = button.dataset.calendarDate;
+    else if ('calendarToday' in button.dataset) calendarDate = localDay();
+    else {
+      const current = new Date(calendarDate + 'T12:00:00');
+      calendarDate = localDay(new Date(current.getFullYear(),current.getMonth()+Number(button.dataset.calendarStep),1,12));
+    }
+    renderCalendar();
+    view.querySelector('[data-calendar-date="' + calendarDate + '"]')?.focus();
+    return;
+  }
+  if ('calendarLog' in button.dataset) {
+    document.querySelector('nav [data-view="today"]').click();
+    return;
+  }
   if ('toggleInfo' in button.dataset) {
     const id = button.dataset.toggleInfo;
     const panel = document.getElementById(button.getAttribute('aria-controls'));
@@ -920,7 +978,7 @@ view.addEventListener('click', async event => {
     if (takenTimes.includes(button.dataset.time)) return;
     if (total(med) < med.dose) { status.textContent = 'Wpisany zapas jest za mały. Sprawdź i popraw go w zakładce Moje leki.'; return; }
     const opened = Math.max(0, Math.ceil((med.dose - med.loose) / med.pack));
-    const updated = {...med,boxes:med.boxes-opened,loose:med.loose+opened*med.pack-med.dose};
+    const updated = {...med,stockDate:day,boxes:med.boxes-opened,loose:med.loose+opened*med.pack-med.dose};
     const meds = state.meds.map(item => item.id === med.id ? updated : item);
     const taken = {...state.taken,[day]:{...dayLog,[med.id]:[...takenTimes,button.dataset.time]}};
     if (save({...state,meds,taken})) { render(); status.textContent = 'Zapisano przyjęcie i zaktualizowano zapas.'; }
