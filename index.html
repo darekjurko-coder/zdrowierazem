@@ -290,6 +290,22 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .shell{display:block}main{padding:0}.request-panel{border:0;box-shadow:none;padding:0}
 .request-panel>h2{display:none}#request-print .scroll{overflow:visible}
 }
+#editor{max-height:calc(100dvh - 20px);overflow-y:auto;overscroll-behavior:contain}
+.dose-picker{grid-column:1/-1;min-width:0;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.dose-picker legend{font-weight:700;padding:0 4px}
+.dose-periods{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 9px}
+.dose-periods label{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:6px 9px}
+.dose-periods input{width:18px;height:18px;accent-color:#424fd3}
+.dose-preview{align-self:end;margin:0}
+@media(max-width:735px){
+.unified-table-wrap{overflow-x:auto;overscroll-behavior-inline:contain}
+.unified-table{display:table;min-width:740px}
+.unified-table>thead{display:table-header-group;position:static;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal}
+.unified-table>tbody{display:table-row-group}
+.unified-table>tbody>tr{display:table-row}
+.unified-table>tbody>tr>td,.unified-table>tbody>tr>th{display:table-cell;border-bottom:1px solid var(--line)}
+.unified-table .mobile-label{display:none}
+}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -347,13 +363,20 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 <label>Nazwa leku<input name="name" required maxlength="90"></label>
 <label>Moc tabletki<input name="mg" maxlength="40" placeholder="np. 10 mg + 5 mg" required></label>
 <label>Na co przyjmujesz lek<input name="purpose" maxlength="160" placeholder="Według informacji od lekarza"></label>
-<label>Godziny przyjmowania<input name="times" required value="08:00, 20:00" placeholder="08:00, 20:00"></label>
-<label>Tabletek o każdej z podanych godzin<input name="dose" type="number" min="1" max="100" value="1" required></label>
+<fieldset class="dose-picker"><legend>Pory przyjmowania</legend>
+<div class="dose-periods">
+<label><input type="checkbox" data-dose-period="morning">Rano</label>
+<label><input type="checkbox" data-dose-period="noon">W południe</label>
+<label><input type="checkbox" data-dose-period="evening">Wieczorem</label>
+</div>
+<label>Dokładne godziny<input name="times" required placeholder="np. 08:00, 13:00, 20:00"></label>
+</fieldset>
+<label>Tabletek na jedną porę<input name="dose" type="number" min="1" max="100" value="1" required></label><p class="dose-preview muted" id="dosePreview" role="status"></p>
 <label>Tabletek w opakowaniu<input name="pack" type="number" min="1" max="10000" value="20" required></label>
 <label>Pełne opakowania w domu<input name="boxes" type="number" min="0" max="10000" value="0" required></label>
 <label>Luźne tabletki<input name="loose" type="number" min="0" max="10000" step="1" value="0" placeholder="0"></label>
 <label><span>Zdjęcie w karcie</span><select name="photoAction"><option value="keep">Zachowaj lub dodaj nowe</option><option value="remove">Usuń obecne zdjęcie</option></select></label>
-</div><p class="notice">Wpisz stały, codzienny schemat z zaleceń lekarza. Dla każdej godziny obowiązuje tu ta sama liczba całych tabletek.</p>
+</div><p class="notice">Zaznacz tylko pory z zaleceń lekarza. Liczba tabletek na jedną porę obowiązuje przy każdej wybranej godzinie.</p>
 <div class="actions"><button class="primary" type="button" id="saveMed">Zapisz lek</button><button type="button" id="removeMed">Usuń lek</button></div><p id="editorStatus" role="status"></p></form></dialog>
 <script>
 const entryScreen = document.querySelector('#entry-screen');
@@ -408,11 +431,37 @@ const fullDayFormat = new Intl.DateTimeFormat('pl-PL',{weekday:'long',day:'numer
 let renderedDay = '';
 const calendarMonth = new Intl.DateTimeFormat('pl-PL',{month:'long',year:'numeric'});
 const strength = med => escapeHtml(typeof med.mg === 'number' ? med.mg + ' mg' : med.mg);
-function schedule(med) {
-  if (!med.times.length) return 'Pora do wpisania';
-  if (med.id === 'lek-5' && med.draft) return 'Rano i wieczorem';
-  return med.times.length === 1 && med.times[0] === '08:00' ? 'Rano · 08:00' : med.times.join(', ');
+const dosePeriods = {
+  morning:{label:'Rano',defaultTime:'08:00'},
+  noon:{label:'W południe',defaultTime:'13:00'},
+  evening:{label:'Wieczorem',defaultTime:'20:00'}
+};
+const validDoseTime = time => /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+function dosePeriod(time) {
+  return time < '11:30' ? 'morning' : time < '17:00' ? 'noon' : 'evening';
 }
+function schedule(med) {
+  return med.times.length ? med.times.map(time => dosePeriods[dosePeriod(time)].label + ' ' + time).join(' · ') : 'Pora do wpisania';
+}
+function syncDosePicker() {
+  const times = [...new Set(form.elements.times.value.split(',').map(time => time.trim()).filter(validDoseTime))];
+  form.querySelectorAll('[data-dose-period]').forEach(input => {
+    input.checked = times.some(time => dosePeriod(time) === input.dataset.dosePeriod);
+  });
+  const units = Number(form.elements.dose.value);
+  document.querySelector('#dosePreview').textContent = times.length && Number.isInteger(units) && units > 0 ?
+    'Na dobę: ' + (times.length * units) + ' tabl. (' + units + ' na porę × ' + times.length + ' pór)' : '';
+}
+form.addEventListener('change', event => {
+  const group = event.target.dataset.dosePeriod;
+  if (!group) return;
+  const times = form.elements.times.value.split(',').map(time => time.trim()).filter(Boolean);
+  form.elements.times.value = (event.target.checked ? [...times,dosePeriods[group].defaultTime] :
+    times.filter(time => !validDoseTime(time) || dosePeriod(time) !== group)).sort().join(', ');
+  syncDosePicker();
+});
+form.elements.times.addEventListener('input',syncDosePicker);
+form.elements.dose.addEventListener('input',syncDosePicker);
 function stockLabel(med) {
   if (!med.draft) return 'Zapas w domu: ' + total(med) + ' tabl. (' + med.boxes + ' pełnych opak. + ' + med.loose + ' luzem)';
   if (med.boxes > 0) return 'Zapas: ' + med.boxes + ' pełne opak. (' + med.boxes * med.pack + ' tabl.)';
@@ -770,8 +819,8 @@ function renderMedicineTable({today = false, request = false} = {}) {
     const visibility = expanded ? '' : ' hidden';
     const name = '<strong>' + escapeHtml(med.name) + '</strong><div class="muted">' + strength(med) + '</div>' +
       (med.purpose ? '<div>' + escapeHtml(med.purpose) + '</div>' : '');
-    const dosage = (med.dose === null ? 'Dawka do wpisania' : '<strong>' + med.dose + (med.dose === 1 ? ' tabletka' : ' tabl.') + '</strong>') +
-      '<br>' + schedule(med);
+    const dosage = med.dose == null || !med.times.length ? 'Dawkowanie do wpisania' :
+      '<strong>' + daily + ' tabl. na dobę</strong><br>' + med.dose + ' tabl. na porę<br>' + schedule(med);
     const stockDate = /^\d{4}-\d{2}-\d{2}$/.test(med.stockDate || '') ? med.stockDate : '';
     const consumption = today && !med.draft ? '<div class="day-consumption"><strong>Plan dzienny: ' + daily +
       ' tabl.</strong><br>Odjęto w tym miesiącu: ' + (monthly.get(med.id) || 0) + ' tabl.</div>' : '';
@@ -801,7 +850,7 @@ function renderMedicineTable({today = false, request = false} = {}) {
       '<tr role="row" class="info-row" id="' + target + '"' + visibility + '><td role="cell" colspan="6">' + details + '</td></tr>';
   }).join('');
   const listing = layout === 'list' ?
-    '<div class="unified-table-wrap"><table class="unified-table" role="table" aria-label="Leki, stan i zamówienie"><thead role="rowgroup"><tr role="row"><th scope="col">Lek</th><th scope="col">Dawkowanie</th><th scope="col">Dzisiejszy stan leków</th><th scope="col">Działania</th><th scope="col">Ile opakowań potrzeba</th><th scope="col">Do prośby</th></tr></thead><tbody role="rowgroup">' +
+    '<div class="unified-table-wrap" tabindex="0" role="region" aria-label="Przewijana lista leków"><table class="unified-table" role="table" aria-label="Leki, stan i zamówienie"><thead role="rowgroup"><tr role="row"><th scope="col">Lek</th><th scope="col">Dawkowanie</th><th scope="col">Dzisiejszy stan leków</th><th scope="col">Działania</th><th scope="col">Ile opakowań potrzeba</th><th scope="col">Do prośby</th></tr></thead><tbody role="rowgroup">' +
     rows + '</tbody></table></div>' :
     '<ul class="med-tiles ' + layout + '" role="list">' + rows + '</ul>';
   return '<section class="panel unified-panel"><div class="top table-toolbar"><div><h2>' + title + '</h2><p class="muted">' + date +
@@ -1043,7 +1092,9 @@ function edit(id) {
       form.elements.boxes.value = med.boxes > 0 ? med.boxes : '';
     }
   }
+  syncDosePicker();
   editor.showModal();
+  editor.scrollTop = 0;
 }
 document.querySelector('nav').addEventListener('click', event => {
   if (!event.target.dataset.view) return;
@@ -1068,7 +1119,7 @@ async function saveMedicine() {
   const data = new FormData(form);
   const old = state.meds.find(med => med.id === editing);
   const times = [...new Set(data.get('times').split(',').map(time => time.trim()))].sort();
-  if (times.some(time => !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) { editorStatus.textContent = 'Wpisz godziny w formacie GG:MM, oddzielone przecinkiem.'; return; }
+  if (times.some(time => !validDoseTime(time))) { editorStatus.textContent = 'Wpisz godziny w formacie GG:MM, oddzielone przecinkiem.'; return; }
   const name = data.get('name').trim();
   if (!name) { editorStatus.textContent = 'Wpisz nazwę leku.'; return; }
   const file = form.elements.photo.files[0];
