@@ -254,6 +254,19 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .stock-count-row label{min-width:0;margin:0}
 .stock-count-row button{min-height:44px;white-space:nowrap;justify-self:start}
 @media(max-width:650px){.stock-count-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
+.purchase-entry{max-width:none;display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px 14px}
+.purchase-entry-header{flex:0 0 auto;align-self:center;display:grid;justify-items:start;gap:4px;padding:0;border:0}
+.purchase-entry .purchase-existing{flex:1 0 auto}
+.purchase-entry .purchase-new{border:0;padding:0;flex:0 0 auto}
+.purchase-entry h5{margin:0 0 4px}
+.purchase-entry .purchase-records{margin:0}
+.purchase-entry .purchase-record{grid-template-columns:78px minmax(48px,1fr) auto;gap:7px;padding:5px 7px}
+.purchase-entry .purchase-record label,.purchase-entry .purchase-new label{font-size:.77rem}
+.purchase-entry .purchase-record-actions button,.purchase-entry .purchase-new-fields button{min-height:36px;padding:6px 8px;font-size:.81rem}
+.purchase-entry input{max-width:92px;padding:6px 8px;min-height:36px}
+.purchase-entry .purchase-record-actions{grid-column:auto}
+.purchase-entry [data-purchase-status]{flex-basis:100%;margin:0}
+@media(max-width:600px){.purchase-entry .purchase-existing{flex:1 1 100%;min-width:0}.purchase-entry .purchase-record{grid-template-columns:78px 1fr}.purchase-entry .purchase-record-actions{grid-column:1/-1}}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -636,7 +649,7 @@ function purchaseCalendar(med) {
   const details = day ? '<section class="purchase-entry" aria-label="Zakupy w wybranym dniu">' +
     '<div class="purchase-entry-header"><h4>' + calendarFormat.format(new Date(day + 'T12:00:00')) + '</h4><span class="purchase-total">' +
     (byDay.has(day) ? purchaseLabel(byDay.get(day)) : 'Brak wpisów o zakupie') + '</span></div>' +
-    (records ? '<h5>Zapisane zakupy</h5><div class="purchase-records">' + records + '</div>' : '') +
+    (records ? '<div class="purchase-existing"><h5>Zapisane zakupy</h5><div class="purchase-records">' + records + '</div></div>' : '') +
     '<div class="purchase-new"><h5>Nowy zakup</h5><div class="purchase-new-fields"><label>Liczba opakowań<input data-new-purchase-quantity type="number" inputmode="numeric" min="1" max="10000" step="1" required></label>' +
     '<button type="button" class="primary" data-save-purchase>Zapisz zakup</button></div></div><p data-purchase-status role="status"></p></section>' : '';
   return nav + '<div class="purchase-year">' + months.map(monthGrid).join('') + '</div>' +
