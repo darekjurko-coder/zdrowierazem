@@ -311,6 +311,8 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .kit-fields label{flex:1 1 155px;min-width:0}
 .kit-group thead{background:#edf1fd;color:#344067}
 .kit-group td button{font-size:.875rem;padding:6px 9px}
+.package-preview{position:fixed;z-index:20;width:min(290px,calc(100vw - 16px));height:min(240px,calc(100dvh - 16px));padding:10px;border:1px solid var(--line);border-radius:14px;background:#fff;box-shadow:0 12px 30px #17254a30;pointer-events:none}
+.package-preview img{width:100%;height:100%;object-fit:contain;display:block}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -357,6 +359,7 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 </main>
 </div>
 </div>
+<div id="package-preview" class="package-preview" hidden aria-hidden="true"><img alt=""></div>
 <dialog id="editor"><form id="medForm"><div class="top"><h2 id="editorTitle">Dodaj lek</h2><button type="button" id="closeEditor">Zamknij</button></div>
 <div class="photo-scan">
 <label for="medicinePhoto">Zrób zdjęcie opakowania lub wybierz plik</label>
@@ -482,6 +485,40 @@ const photoCard = med => /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.
 const editablePhoto = med => '<button class="photo-edit" type="button" data-edit="' +
   escapeHtml(med.id) + '" aria-label="Edytuj lek ' + escapeHtml(med.name) + '" title="Edytuj lek">' +
   photoCard(med) + '</button>';
+const packagePreview = document.querySelector('#package-preview');
+function showPackagePreview(target) {
+  const button = target.closest('.table-med .photo-edit, .tile-head .photo-edit');
+  const photo = button?.querySelector('img');
+  if (!photo || photo.offsetWidth > 150) return;
+  const rect = photo.getBoundingClientRect();
+  packagePreview.querySelector('img').src = photo.src;
+  packagePreview.hidden = false;
+  const width = packagePreview.offsetWidth;
+  const height = packagePreview.offsetHeight;
+  const left = rect.right + width + 10 < window.innerWidth ? rect.right + 8 : rect.left - width - 8;
+  packagePreview.style.left = Math.max(8,Math.min(left,window.innerWidth-width-8)) + 'px';
+  packagePreview.style.top = Math.max(8,Math.min(rect.top,window.innerHeight-height-8)) + 'px';
+}
+function hidePackagePreview() {
+  packagePreview.hidden = true;
+}
+view.addEventListener('pointerover', event => {
+  if (event.pointerType === 'mouse') showPackagePreview(event.target);
+});
+view.addEventListener('pointerout', event => {
+  const trigger = event.target.closest('.photo-edit');
+  if (trigger && !trigger.contains(event.relatedTarget)) hidePackagePreview();
+});
+view.addEventListener('focusin', event => {
+  if (event.target.matches(':focus-visible')) showPackagePreview(event.target);
+});
+view.addEventListener('focusout', hidePackagePreview);
+view.addEventListener('click', hidePackagePreview);
+window.addEventListener('scroll', hidePackagePreview,true);
+window.addEventListener('resize', hidePackagePreview);
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') hidePackagePreview();
+});
 const total = med => med.boxes * med.pack + med.loose;
 function calculate(med, period) {
   const needed = med.times.length * med.dose * period;
@@ -955,6 +992,7 @@ function renderHomeKit() {
     '</div></form></section>';
 }
 function render() {
+  hidePackagePreview();
   renderedDay = localDay();
   reconcileStock(renderedDay);
   document.querySelectorAll('nav button').forEach(button => {
