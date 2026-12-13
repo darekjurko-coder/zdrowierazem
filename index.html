@@ -184,8 +184,28 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .prep-metrics{background:#eef0ff}
 @media(max-width:850px){.sidebar{border-right:0;border-bottom:1px solid var(--line)}.sidebar nav button{background:#fff}}
 @media(max-width:590px){.context-bar{padding:9px 14px;font-size:12px}.local-status{padding:4px 8px}}
+
+.entry-screen{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 10% 12%,#e6ebff,transparent 58%),#f5f6fc}
+.entry-card{width:min(100%,460px);padding:clamp(24px,6vw,42px);border:1px solid #dfe5f6;border-radius:24px;background:#fff;box-shadow:0 20px 60px #25367316}
+.entry-brand{display:flex;align-items:center;gap:12px;margin-bottom:26px;font-weight:750;color:#253673}
+.entry-brand span{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:#424fd3;color:#fff;font-size:26px}
+.entry-card p{color:#4f5c79}.entry-card button{width:100%;margin-top:10px;min-height:47px}
+.entry-card .entry-note{font-size:.875rem;margin:10px 0 0}
+.entry-back{margin-top:16px}
 </style>
-<div class="shell">
+<section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
+<div class="entry-card">
+<div class="entry-brand"><span aria-hidden="true">+</span>Zdrowie Razem</div>
+<h1 id="entry-title" tabindex="-1">Zaloguj się</h1>
+<p>Otwórz swój plan leków i sprawdź domowy zapas.</p>
+<button type="button" disabled aria-describedby="google-status">Zaloguj się przez Google</button>
+<p id="google-status" class="entry-note">Logowanie Google czeka na konfigurację.</p>
+<button id="enter-guest" type="button" class="primary">Wejdź bez konta</button>
+<p class="entry-note">W trybie bez konta dane zapisują się w tej przeglądarce.</p>
+</div>
+</section>
+<noscript>Włącz JavaScript, aby korzystać z aplikacji Zdrowie Razem.</noscript>
+<div class="shell" id="app-shell" hidden>
 <aside class="sidebar">
 <a href="#view" class="brand"><span class="mark" aria-hidden="true">+</span><span>Zdrowie Razem</span></a>
 <nav aria-label="Widoki">
@@ -195,10 +215,11 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 <button data-view="request"><span aria-hidden="true">✉</span>Prośba o receptę</button>
 <button data-view="more"><span aria-hidden="true">♡</span>Pomiary i opieka</button>
 </nav>
+<button id="entry-back" class="entry-back" type="button">Ekran logowania</button>
 </aside>
 <div class="workspace">
 <div class="context-bar"><span>Zdrowie Razem <span aria-hidden="true">/</span> <strong id="activeSection">Naszykuj lekarstwa</strong></span><span class="local-status">Dane na tym urządzeniu</span></div>
-<main id="main">
+<main id="main" tabindex="-1">
 <section id="view"></section><p id="status" role="status"></p>
 <p id="storageNotice" class="notice" role="status" hidden></p>
 <details class="panel backup-panel">
@@ -237,6 +258,24 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 </div><p class="notice">Wpisz stały, codzienny schemat z zaleceń lekarza. Dla każdej godziny obowiązuje tu ta sama liczba całych tabletek.</p>
 <div class="actions"><button class="primary" type="button" id="saveMed">Zapisz lek</button><button type="button" id="removeMed">Usuń lek</button></div><p id="editorStatus" role="status"></p></form></dialog>
 <script>
+const entryScreen = document.querySelector('#entry-screen');
+const appShell = document.querySelector('#app-shell');
+const guestKey = 'zdrowierazem-guest-session';
+function showApp(open, moveFocus = true) {
+  entryScreen.hidden = open;
+  appShell.hidden = !open;
+  if (moveFocus) document.querySelector(open ? '#main' : '#entry-title').focus();
+}
+document.querySelector('#enter-guest').addEventListener('click', () => {
+  try { sessionStorage.setItem(guestKey,'yes'); } catch {}
+  showApp(true);
+});
+document.querySelector('#entry-back').addEventListener('click', () => {
+  try { sessionStorage.removeItem(guestKey); } catch {}
+  showApp(false);
+});
+try { showApp(sessionStorage.getItem(guestKey) === 'yes',false); } catch {}
+
 const key = 'moj-opiekun-zdrowia-v1';
 let state = {meds:[], taken:{}, clinic:''};
 try {
