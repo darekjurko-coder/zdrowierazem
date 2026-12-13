@@ -6,6 +6,16 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <style>
+.care-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.care-list{list-style:none;padding:0;margin:0 0 12px}
+.care-list li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:start;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.care-list p{margin:3px 0}.care-note{white-space:pre-wrap}
+.care-actions{display:flex;gap:5px}.care-actions button{font-size:.77rem;padding:5px 8px}
+.care-editor>summary{cursor:pointer;font-weight:700;color:#253f9d}
+.care-editor form{margin-top:9px}.care-notes{grid-column:1/-1}.care-notes textarea{min-height:60px}
+.care-feedback:empty{display:none}
+@media(max-width:900px){.care-grid{grid-template-columns:1fr}}
+
 :root{color:#19332f;background:#f3f6f3;font:17px system-ui;--green:#11584a;--line:#dce7e1}*{box-sizing:border-box}body{margin:0}header{background:#fff;border-bottom:1px solid var(--line)}.bar,main{max-width:1120px;margin:auto;padding:20px 24px}.bar{display:flex;align-items:center;justify-content:space-between;gap:12px}.brand{font-weight:800}.mark{background:var(--green);color:white;padding:6px 10px;border-radius:9px;margin-right:8px}.muted,small{color:#48635b}.hero{padding:28px 30px;background:#164f43;color:#fff;border-radius:22px;margin:12px 0 22px}.hero p{color:#d9ede3;margin-bottom:0}h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(30px,5vw,47px);letter-spacing:-.05em}h2{font-size:25px}nav,.actions,.slots{display:flex;flex-wrap:wrap;gap:9px}nav{margin-bottom:20px}button,.button{font:inherit;font-weight:650;border:1px solid var(--line);border-radius:11px;padding:10px 15px;background:#fff;color:var(--green);cursor:pointer;text-decoration:none;display:inline-block}button[aria-selected=true],.primary{background:var(--green);color:#fff;border-color:var(--green)}button:disabled{opacity:.55;cursor:default}:focus-visible{outline:3px solid #bc6819;outline-offset:3px}.panel,.card{background:white;border:1px solid var(--line);border-radius:18px;padding:20px;margin-bottom:13px}.top,.med{display:flex;align-items:center;justify-content:space-between;gap:14px}.med{justify-content:flex-start;align-items:flex-start}.med>div:last-child{flex:1}.photo,.placeholder{width:90px;height:82px;border-radius:12px;object-fit:contain;background:#e6efe7}.placeholder{display:grid;place-items:center;color:#426759;font-size:33px}.stock{margin:12px 0;font-weight:700}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.grid .card{margin:0}label{display:grid;gap:5px;font-weight:650}input,textarea,select{width:100%;font:inherit;padding:9px;border:1px solid #aebfb7;border-radius:8px;color:inherit;background:#fff}textarea{min-height:145px}form .actions,.panel .actions{margin-top:14px}dialog{border:1px solid var(--line);border-radius:18px;width:min(620px,96vw);max-height:92vh;color:inherit;padding:22px}dialog::backdrop{background:#102b27aa}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;min-width:560px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line)}.notice{margin:12px 0;padding:10px 14px;border-radius:9px;background:#f7ecd9;color:#623b14}.empty{padding:18px 0}.sr{position:absolute;left:-10000px}@media(max-width:680px){.grid{grid-template-columns:1fr}.bar,main{padding:14px}.hero{padding:21px}.bar small{max-width:120px}.top{align-items:flex-start}.photo,.placeholder{width:62px;height:62px}}
 .med-list{list-style:none;padding:0;margin:12px 0;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
 .medicine{display:grid;grid-template-columns:76px minmax(0,1.15fr) minmax(0,1fr) minmax(0,1.15fr) minmax(150px,1fr);align-items:center;gap:14px;padding:13px 16px}
@@ -443,6 +453,7 @@ main.facility-workspace{max-width:none;padding-inline:clamp(12px,1.8vw,32px)}
 <button data-view="today"><span aria-hidden="true">◷</span>Dzisiaj</button>
 <button data-view="meds"><span aria-hidden="true">▱</span>Moje leki</button>
 <button data-view="request"><span aria-hidden="true">✉</span>Prośba o receptę</button>
+<button data-view="care"><span aria-hidden="true">▤</span>Moje choroby i badania</button>
 <button data-view="kit"><span aria-hidden="true">✚</span>Moja apteczka domowa</button>
 <button data-view="more"><span aria-hidden="true">♡</span>Pomiary i opieka</button>
 <button data-view="facilities"><span aria-hidden="true">⌖</span>Mapa placówek</button>
@@ -717,6 +728,8 @@ function validPreferredClinic(item) {
     Array.isArray(item.phones) && item.phones.every(phone => typeof phone === 'string' && /^[+\d ()-]+$/.test(phone));
 }
 function validBackup(data) {
+  if (data?.conditions !== undefined && !validCareEntries(data.conditions,false)) return false;
+  if (data?.plannedTests !== undefined && !validCareEntries(data.plannedTests,true)) return false;
   if (data?.preferredClinic != null && !validPreferredClinic(data.preferredClinic)) return false;
   if (data?.preferredClinics !== undefined &&
       (!Array.isArray(data.preferredClinics) || !data.preferredClinics.every(validPreferredClinic))) return false;
@@ -798,8 +811,8 @@ function restoreBackup(text) {
     return;
   }
   if (!confirm('Wczytać kopię i zastąpić dane otwarte w aplikacji?')) return;
-  const {meds,taken,clinic,deductions = {},homeKit = [],measurements = [],labResults = [],labDocuments = [],preferredClinic = null,preferredClinics} = backup.data;
-  save({meds,taken,clinic,deductions,homeKit,measurements,labResults,labDocuments,preferredClinic,preferredClinics});
+  const {meds,taken,clinic,deductions = {},homeKit = [],measurements = [],labResults = [],labDocuments = [],preferredClinic = null,preferredClinics,conditions = [],plannedTests = []} = backup.data;
+  save({meds,taken,clinic,deductions,homeKit,measurements,labResults,labDocuments,preferredClinic,preferredClinics,conditions,plannedTests});
   page = 'meds';
   requestMedId = '';
   render();
@@ -1800,6 +1813,116 @@ function renderDoctorShare() {
   });
 }
 
+const careSections = {
+  conditions:{title:'Moje choroby',name:'Nazwa choroby',date:'Od kiedy',empty:'Brak zapisanych chorób.'},
+  plannedTests:{title:'Zaplanowane badania',name:'Nazwa badania',date:'Termin badania',empty:'Brak zaplanowanych badań.'}
+};
+
+function validCareEntries(items, planned) {
+  if (!Array.isArray(items)) return false;
+  const ids = new Set();
+  return items.every(item => {
+    if (!item || typeof item.id !== 'string' || ids.has(item.id) ||
+        typeof item.name !== 'string' || !item.name.trim() || item.name.length > 140 ||
+        (!isPurchaseDate(item.date) && (planned || item.date !== '')) ||
+        typeof item.notes !== 'string' || item.notes.length > 1000 ||
+        typeof item.place !== 'string' || item.place.length > 160 ||
+        typeof item.time !== 'string' || (item.time && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(item.time))) return false;
+    ids.add(item.id);
+    return true;
+  });
+}
+
+function renderCare() {
+  const today = localDay();
+  const dateLabel = value => value ? value.split('-').reverse().join('.') : '—';
+  view.innerHTML = '<h2>Moje choroby i badania</h2><div class="care-grid">' +
+    Object.entries(careSections).map(([kind,section]) => {
+      const planned = kind === 'plannedTests';
+      const items = [...(state[kind] || [])];
+      if (planned) items.sort((a,b) => {
+        const aPast = a.date < today, bPast = b.date < today;
+        if (aPast !== bPast) return Number(aPast) - Number(bPast);
+        return (aPast ? -1 : 1) * (a.date + a.time).localeCompare(b.date + b.time);
+      });
+      const fields = '<label>' + section.name + '<input name="name" maxlength="140" required></label>' +
+        '<label>' + section.date + '<input name="date" type="date"' + (planned ? ' required' : '') + '></label>' +
+        (planned ? '<label>Godzina<input name="time" type="time"></label><label>Miejsce<input name="place" maxlength="160"></label>' : '') +
+        '<label class="care-notes">Notatka<textarea name="notes" maxlength="1000" rows="2"></textarea></label>';
+      const list = items.length ? '<ul class="care-list">' + items.map((item,index) => {
+        const schedule = [item.date ? dateLabel(item.date) : '',item.time,item.place].filter(Boolean).join(' · ');
+        return '<li><div><strong>' + escapeHtml(item.name) + '</strong>' +
+          (schedule ? '<p class="muted">' + escapeHtml(schedule) +
+            (planned && item.date < today ? ' · Termin minął' : '') + '</p>' : '') +
+          (item.notes ? '<p class="care-note">' + escapeHtml(item.notes) + '</p>' : '') + '</div>' +
+          '<div class="care-actions"><button type="button" data-edit="' + index + '">Edytuj</button>' +
+          '<button type="button" data-remove="' + index + '">Usuń</button></div></li>';
+      }).join('') + '</ul>' : '<p class="muted">' + section.empty + '</p>';
+      return '<section class="panel care-panel" data-care-kind="' + kind + '"><h3>' + section.title + '</h3>' + list +
+        '<details class="care-editor"><summary>' + (planned ? '+ Dodaj badanie' : '+ Dodaj chorobę') +
+        '</summary><form><div class="health-fields">' + fields + '</div><div class="actions">' +
+        '<button class="primary" type="submit">Zapisz</button><button type="reset">Anuluj</button></div><p role="status" class="care-feedback"></p></form></details></section>';
+    }).join('') + '</div>';
+
+  for (const panel of view.querySelectorAll('[data-care-kind]')) {
+    const kind = panel.dataset.careKind;
+    const planned = kind === 'plannedTests';
+    const details = panel.querySelector('details');
+    const form = panel.querySelector('form');
+    const entries = state[kind] || [];
+    const buttons = panel.querySelectorAll('[data-edit]');
+    // The cards can be sorted independently of the stored array.
+    const displayed = [...entries];
+    if (planned) {
+      displayed.sort((a,b) => {
+        const aPast = a.date < today, bPast = b.date < today;
+        if (aPast !== bPast) return Number(aPast) - Number(bPast);
+        return (aPast ? -1 : 1) * (a.date + a.time).localeCompare(b.date + b.time);
+      });
+    }
+    let editingId = '';
+    for (const button of buttons) {
+      button.addEventListener('click',() => {
+        const item = displayed[Number(button.dataset.edit)];
+        editingId = item.id;
+        for (const key of ['name','date','notes','time','place']) {
+          if (form.elements[key]) form.elements[key].value = item[key];
+        }
+        details.open = true;
+        form.elements.name.focus();
+      });
+    }
+    for (const button of panel.querySelectorAll('[data-remove]')) {
+      button.addEventListener('click',() => {
+        const item = displayed[Number(button.dataset.remove)];
+        if (!confirm('Usunąć wpis „' + item.name + '”?')) return;
+        save({...state,[kind]:entries.filter(entry => entry.id !== item.id)});
+        renderCare();
+        status.textContent = 'Usunięto wpis.';
+      });
+    }
+    form.addEventListener('reset',() => {
+      editingId = '';
+      details.open = false;
+      panel.querySelector('.care-feedback').textContent = '';
+    });
+    form.addEventListener('submit',event => {
+      event.preventDefault();
+      const data = new FormData(form);
+      const entry = {id:editingId || crypto.randomUUID(),name:data.get('name').trim(),
+        date:data.get('date'),notes:data.get('notes').trim(),time:data.get('time') || '',place:(data.get('place') || '').trim()};
+      if (!validCareEntries([entry],planned)) {
+        panel.querySelector('.care-feedback').textContent = 'Sprawdź nazwę i datę.';
+        return;
+      }
+      const updated = editingId ? entries.map(item => item.id === editingId ? entry : item) : [...entries,entry];
+      save({...state,[kind]:updated});
+      renderCare();
+      status.textContent = 'Zapisano wpis.';
+    });
+  }
+}
+
 function render() {
   view.closest('main').classList.toggle('facility-workspace',page === 'facilities');
   if (page !== 'facilities' && facilityLeaflet) {
@@ -1838,6 +1961,8 @@ function render() {
         escapeHtml(state.clinic) + '"></label><label>Treść wiadomości<textarea id="message">' + escapeHtml(requestMessage(rows)) +
         '</textarea></label><div class="actions"><button type="button" id="copy">Kopiuj treść</button><button type="submit">Otwórz Gmail</button></div></form>' +
         '<p class="muted">Skopiuj treść, otwórz Gmail i wklej wiadomość przed wysłaniem.</p></section>' : '');
+  } else if (page === 'care') {
+    renderCare();
   } else if (page === 'kit') {
     renderHomeKit();
   } else if (page === 'facilities') {
