@@ -232,6 +232,23 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 @media(max-width:590px){.layout-date-actions{margin-left:0;justify-content:flex-start}}
 .count-history{margin-top:8px;min-width:420px}
 .count-history th,.count-history td{padding:7px 9px}
+.purchase-entry{max-width:760px;margin-top:12px;padding:14px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.purchase-entry-header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:10px}
+.purchase-entry h4,.purchase-entry h5{margin:0;color:#253673}
+.purchase-entry h4{font-size:1.04rem}.purchase-entry h5{font-size:.92rem;margin:10px 0 7px}
+.purchase-total{border-radius:8px;padding:4px 9px;background:#edf2ff;color:#253673;font-size:.86rem;font-weight:650}
+.purchase-records{margin:0 0 12px}
+.purchase-record{display:grid;grid-template-columns:125px minmax(75px,1fr) auto;align-items:end;gap:9px;padding:9px;background:#f9faff}
+.purchase-record label,.purchase-new label{margin:0;font-size:.84rem}
+.purchase-tablet-count{display:grid;gap:3px;align-self:center}
+.purchase-tablet-count strong{font-size:.93rem;color:#253673}
+.purchase-record-actions,.purchase-new-fields{display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap}
+.purchase-record-actions button,.purchase-new-fields button{font-size:.85rem;min-height:40px}
+.purchase-remove{border-color:#e9c7d0}
+.purchase-new{border-top:1px solid var(--line);padding-top:2px}
+.purchase-entry [data-purchase-status]:empty{display:none}
+.purchase-entry input:focus-visible{outline:2px solid #5366d8;outline-offset:1px}
+@media(max-width:600px){.purchase-entry{padding:10px}.purchase-record{grid-template-columns:1fr 1fr}.purchase-record-actions{grid-column:1/-1}}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -607,15 +624,16 @@ function purchaseCalendar(med) {
     const estimated = !purchase.tabletsPerBox;
     const tablets = purchase.boxes * (purchase.tabletsPerBox || med.pack);
     return '<div class="purchase-record" data-purchase-record="' + index + '">' +
-      '<label>Opakowania w zapisanym zakupie<input data-purchase-quantity type="number" inputmode="numeric" min="1" max="10000" step="1" value="' + purchase.boxes + '" required></label>' +
-      '<span class="muted">' + (estimated ? 'ok. ' : '') + tablets + ' tabl.</span>' +
-      '<button type="button" data-edit-purchase>Zapisz zmianę</button><button type="button" class="purchase-remove" data-delete-purchase>Usuń zakup</button></div>';
+      '<label>Opakowania<input data-purchase-quantity type="number" inputmode="numeric" min="1" max="10000" step="1" value="' + purchase.boxes + '" required></label>' +
+      '<span class="purchase-tablet-count"><small>Tabletki</small><strong>' + (estimated ? 'ok. ' : '') + tablets + '</strong></span>' +
+      '<div class="purchase-record-actions"><button type="button" data-edit-purchase>Zapisz zmianę</button><button type="button" class="purchase-remove" data-delete-purchase>Usuń zakup</button></div></div>';
   }).join('');
-  const details = day ? '<div class="purchase-entry"><p class="purchase-summary"><strong>' + calendarFormat.format(new Date(day + 'T12:00:00')) + '</strong> · ' +
-    (byDay.has(day) ? 'Zakup: ' + purchaseLabel(byDay.get(day)) : 'Brak wpisów o zakupie') + '</p>' +
-    (records ? '<div class="purchase-records">' + records + '</div>' : '') +
-    '<div class="actions"><label>Liczba opakowań w nowym zakupie<input data-new-purchase-quantity type="number" inputmode="numeric" min="1" max="10000" step="1" required></label>' +
-    '<button type="button" class="primary" data-save-purchase>Zapisz zakup</button></div><p data-purchase-status role="status"></p></div>' : '';
+  const details = day ? '<section class="purchase-entry" aria-label="Zakupy w wybranym dniu">' +
+    '<div class="purchase-entry-header"><h4>' + calendarFormat.format(new Date(day + 'T12:00:00')) + '</h4><span class="purchase-total">' +
+    (byDay.has(day) ? purchaseLabel(byDay.get(day)) : 'Brak wpisów o zakupie') + '</span></div>' +
+    (records ? '<h5>Zapisane zakupy</h5><div class="purchase-records">' + records + '</div>' : '') +
+    '<div class="purchase-new"><h5>Nowy zakup</h5><div class="purchase-new-fields"><label>Liczba opakowań<input data-new-purchase-quantity type="number" inputmode="numeric" min="1" max="10000" step="1" required></label>' +
+    '<button type="button" class="primary" data-save-purchase>Zapisz zakup</button></div></div><p data-purchase-status role="status"></p></section>' : '';
   return nav + '<div class="purchase-year">' + months.map(monthGrid).join('') + '</div>' +
     '<p class="purchase-legend">Podświetlone dni oznaczają zakup.</p>' + details;
 }
