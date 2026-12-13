@@ -316,6 +316,8 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .prep-daily{margin:10px 0 0;padding-top:8px;border-top:1px solid #c5ceed;font-size:clamp(18px,3vw,23px);line-height:1.2;font-weight:650;color:#253673}
 .prep-daily strong{font-size:clamp(26px,4vw,36px);font-weight:800;color:#182f88;white-space:nowrap}
 @media(max-width:590px){.prep-daily{grid-column:1/-1;grid-row:auto}.prep-count{grid-row:1;align-self:start}}
+.as-needed-option{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:8px 10px;background:#edf2ff;border-radius:8px}
+.as-needed-option input{width:18px;height:18px;accent-color:#424fd3}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -364,6 +366,7 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 </div>
 <div id="package-preview" class="package-preview" hidden aria-hidden="true"><img alt=""></div>
 <dialog id="editor"><form id="medForm"><div class="top"><h2 id="editorTitle">Dodaj lek</h2><button type="button" id="closeEditor">Zamknij</button></div>
+<label class="as-needed-option"><input name="asNeeded" type="checkbox">Doraźnie / w razie potrzeby</label>
 <div class="photo-scan">
 <label for="medicinePhoto">Zrób zdjęcie opakowania lub wybierz plik</label>
 <input id="medicinePhoto" name="photo" type="file" accept="image/*" capture="environment">
@@ -375,7 +378,7 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 <label>Nazwa leku<input name="name" required maxlength="90"></label>
 <label>Moc tabletki<input name="mg" maxlength="40" placeholder="np. 10 mg + 5 mg" required></label>
 <label>Na co przyjmujesz lek<input name="purpose" maxlength="160" placeholder="Według informacji od lekarza"></label>
-<fieldset class="dose-picker"><legend>Pory przyjmowania</legend>
+<fieldset class="dose-picker" id="schedule-fields"><legend>Pory przyjmowania</legend>
 <div class="dose-periods">
 <label><input type="checkbox" data-dose-period="morning">Rano</label>
 <label><input type="checkbox" data-dose-period="noon">W południe</label>
@@ -383,7 +386,7 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 </div>
 <label>Dokładne godziny<input name="times" required placeholder="np. 08:00, 13:00, 20:00"></label>
 </fieldset>
-<label>Tabletek na jedną porę<input name="dose" type="number" min="1" max="100" value="1" required></label><p class="dose-preview muted" id="dosePreview" role="status"></p>
+<label id="dose-quantity-field">Tabletek na jedną porę<input name="dose" type="number" min="1" max="100" value="1" required></label><p class="dose-preview muted" id="dosePreview" role="status"></p>
 <label>Tabletek w opakowaniu<input name="pack" type="number" min="1" max="10000" value="20" required></label>
 <label>Pełne opakowania w domu<input name="boxes" type="number" min="0" max="10000" value="0" required></label>
 <label>Luźne tabletki<input name="loose" type="number" min="0" max="10000" step="1" value="0" placeholder="0"></label>
@@ -458,6 +461,16 @@ function dosePeriod(time) {
 function schedule(med) {
   return med.times.length ? med.times.map(time => dosePeriods[dosePeriod(time)].label + ' ' + time).join(' · ') : 'Pora do wpisania';
 }
+function syncMedicineMode() {
+  const asNeeded = form.elements.asNeeded.checked;
+  const scheduleFields = document.querySelector('#schedule-fields');
+  scheduleFields.hidden = asNeeded;
+  scheduleFields.disabled = asNeeded;
+  document.querySelector('#dose-quantity-field').hidden = asNeeded;
+  form.elements.dose.disabled = asNeeded;
+  document.querySelector('#dosePreview').hidden = asNeeded;
+  if (!asNeeded) syncDosePicker();
+}
 function syncDosePicker() {
   const times = [...new Set(form.elements.times.value.split(',').map(time => time.trim()).filter(validDoseTime))];
   form.querySelectorAll('[data-dose-period]').forEach(input => {
@@ -475,6 +488,7 @@ form.addEventListener('change', event => {
     times.filter(time => !validDoseTime(time) || dosePeriod(time) !== group)).sort().join(', ');
   syncDosePicker();
 });
+form.elements.asNeeded.addEventListener('change',syncMedicineMode);
 form.elements.times.addEventListener('input',syncDosePicker);
 form.elements.dose.addEventListener('input',syncDosePicker);
 function stockLabel(med) {
@@ -575,7 +589,7 @@ function validBackup(data) {
         !(validNumber(med.pack) && med.pack > 0)) return false;
     if (med.draft) {
       if (![med.boxes,med.loose,med.dose].every(value => value === null || validNumber(value))) return false;
-    } else if (![med.boxes,med.loose,med.dose].every(validNumber) || !med.dose || !med.times.length) return false;
+    } else if (![med.boxes,med.loose].every(validNumber) || (!med.asNeeded && (!validNumber(med.dose) || !med.dose || !med.times.length))) return false;
     if (med.notes !== undefined && (!med.notes || Array.isArray(med.notes) ||
         typeof med.notes !== 'object' ||
         (['started','instructions','questions'].some(field => typeof med.notes[field] !== 'string') || (med.notes.leaflet !== undefined && typeof med.notes.leaflet !== 'string')))) return false;
@@ -658,17 +672,21 @@ backupFile.onchange = async () => {
     backupStatus.textContent = 'Nie udało się otworzyć pliku. Możesz wkleić jego zawartość do pola tekstowego.';
   }
 };
+function preparationMedicines() {
+  return state.meds.filter(med => !med.asNeeded);
+}
 function renderPreparation() {
-  const count = state.meds.length;
+  const dailyMeds = preparationMedicines();
+  const count = dailyMeds.length;
   const toolbar = '<div class="prep-top"><h1>Naszykuj lekarstwa</h1><div class="period-switch" role="group" aria-label="Okres przygotowania">' +
     [7,14].map(period => '<button data-prep-period="' + period + '" aria-pressed="' + (period === prepDays) + '">' + period + ' dni</button>').join('') +
     '</div></div>';
   if (!count) {
-    view.innerHTML = toolbar + '<div class="panel"><h2>Dodaj pierwszy lek</h2><p class="muted">Wpisz dawkowanie i zapas, żeby obliczyć liczbę tabletek na 7 lub 14 dni.</p><button class="primary" data-add>+ Dodaj lek</button></div>';
+    view.innerHTML = toolbar + '<div class="panel"><h2>Dodaj lek przyjmowany codziennie</h2><p class="muted">Wpisz dawkowanie i zapas, żeby obliczyć liczbę tabletek na 7 lub 14 dni.</p><button class="primary" data-add>+ Dodaj lek</button></div>';
     return;
   }
   prepIndex = Math.min(prepIndex,count - 1);
-  const med = state.meds[prepIndex];
+  const med = dailyMeds[prepIndex];
   const name = escapeHtml(med.name);
   const daily = med.times.length * med.dose;
   const knownDose = daily > 0 && (!med.draft || med.id === 'lek-5');
@@ -696,7 +714,7 @@ function renderPreparation() {
 }
 function movePreparation(step) {
   const next = prepIndex + step;
-  if (next < 0 || next >= state.meds.length) return false;
+  if (next < 0 || next >= preparationMedicines().length) return false;
   prepIndex = next;
   renderPreparation();
   return true;
@@ -853,13 +871,13 @@ function renderMedicineTable({today = false, request = false} = {}) {
   const rows = meds.map(med => {
     const id = escapeHtml(med.id);
     const knownNeed = med.id === 'lek-5' && med.dose > 0;
-    const order = med.draft ? (knownNeed ? '<strong>Potrzeba: ' + days * med.dose * med.times.length + ' tabl.</strong><br>' : '') +
+    const order = med.asNeeded ? '<span class="muted">Zapas doraźny</span>' : med.draft ? (knownNeed ? '<strong>Potrzeba: ' + days * med.dose * med.times.length + ' tabl.</strong><br>' : '') +
       '<span class="muted">' + (knownNeed ? 'Uzupełnij zapas' : 'Uzupełnij dawkowanie i zapas') + '</span>' : (() => {
         const {missing,packs} = calculate(med,days);
         return '<strong>' + packs + ' opak.</strong><br><span class="muted">Na ' + days + ' dni · brakuje: ' + missing + ' tabl.</span>';
       })();
     const daily = med.times.length * med.dose;
-    const coverage = !med.draft && daily > 0
+    const coverage = med.asNeeded ? '<strong class="coverage">' + (total(med) > 0 ? 'Jest w domu' : 'Brak w domu') + '</strong>' : !med.draft && daily > 0
       ? '<strong class="coverage">Zapas na ' + Math.floor(total(med) / daily) + ' dni</strong>'
       : '<span class="muted">Liczba dni do wyliczenia</span>';
     const hasCount = med.stockCounts?.some(item => item.date === med.stockDate);
@@ -875,19 +893,19 @@ function renderMedicineTable({today = false, request = false} = {}) {
     const visibility = expanded ? '' : ' hidden';
     const name = '<strong>' + escapeHtml(med.name) + '</strong><div class="muted">' + strength(med) + '</div>' +
       (med.purpose ? '<div>' + escapeHtml(med.purpose) + '</div>' : '');
-    const dosage = med.dose == null || !med.times.length ? 'Dawkowanie do wpisania' :
+    const dosage = med.asNeeded ? '<strong>Doraźnie</strong>' : med.dose == null || !med.times.length ? 'Dawkowanie do wpisania' :
       '<strong>' + daily + ' tabl. na dobę</strong><br>' + med.dose + ' tabl. na porę<br>' + schedule(med);
     const stockDate = /^\d{4}-\d{2}-\d{2}$/.test(med.stockDate || '') ? med.stockDate : '';
-    const consumption = today && !med.draft ? '<div class="day-consumption"><strong>Plan dzienny: ' + daily +
+    const consumption = today && !med.draft && !med.asNeeded ? '<div class="day-consumption"><strong>Plan dzienny: ' + daily +
       ' tabl.</strong><br>Odjęto w tym miesiącu: ' + (monthly.get(med.id) || 0) + ' tabl.</div>' : '';
     const inventory = stock + '<div class="muted">W opakowaniu: ' + med.pack + ' tabl.</div>' +
       (stockDate ? '<small>Aktualizacja zapasu: <time datetime="' + stockDate + '">' + stockDate + '</time></small>' : '') + consumption;
-    const selectable = !med.draft && calculate(med,days).packs > 0;
+    const selectable = !med.draft && !med.asNeeded && calculate(med,days).packs > 0;
     const selection = '<label class="request-check"><input type="checkbox" data-request-med="' + id + '" aria-label="Wybierz do prośby: ' +
       escapeHtml(med.name) + '"' + (selectable && selectedForRequest.has(med.id) ? ' checked' : '') +
       (selectable ? '' : ' disabled') + '><span class="mobile-label">Do prośby</span></label>';
     const actions = coverage + '<div class="actions">' +
-      '<button class="primary" data-order-med="' + id + '"' + (med.draft ? ' disabled' : '') + '>Zamów</button>' +
+      '<button class="primary" data-order-med="' + id + '"' + (med.draft || med.asNeeded ? ' disabled' : '') + '>Zamów</button>' +
       '<button data-edit="' + id + '">' + (med.draft ? 'Uzupełnij dane' : 'Edytuj') + '</button></div>';
     if (layout !== 'list') {
       return '<li class="med-tile"><div class="tile-head">' + editablePhoto(med) + '<div>' + name +
@@ -923,7 +941,7 @@ function reconcileStock(today) {
   let changed = false;
   const deductions = {...state.deductions};
   const meds = state.meds.map(med => {
-    if (med.draft || !(med.dose > 0) || !med.times.length) return med;
+    if (med.draft || med.asNeeded || !(med.dose > 0) || !med.times.length) return med;
     const start = med.stockThrough || med.stockDate || today;
     const elapsed = dayNumber(today) - dayNumber(start);
     if (!Number.isFinite(elapsed) || elapsed < 0 || med.stockThrough === today) return med;
@@ -946,7 +964,7 @@ function reconcileStock(today) {
   if (changed) save({...state,meds,deductions});
 }
 function requestedMedicines() {
-  return state.meds.filter(med => !med.draft && (requestMedId ? med.id === requestMedId : selectedForRequest.has(med.id)))
+  return state.meds.filter(med => !med.draft && !med.asNeeded && (requestMedId ? med.id === requestMedId : selectedForRequest.has(med.id)))
     .map(med => ({med,...calculate(med,days)})).filter(row => row.packs > 0);
 }
 function requestMessage(rows) {
@@ -1184,7 +1202,8 @@ function edit(id) {
       form.elements.boxes.value = med.boxes > 0 ? med.boxes : '';
     }
   }
-  syncDosePicker();
+  form.elements.asNeeded.checked = Boolean(med?.asNeeded);
+  syncMedicineMode();
   editor.showModal();
   editor.scrollTop = 0;
 }
@@ -1210,7 +1229,8 @@ async function saveMedicine() {
   if (!form.reportValidity()) return;
   const data = new FormData(form);
   const old = state.meds.find(med => med.id === editing);
-  const times = [...new Set(data.get('times').split(',').map(time => time.trim()))].sort();
+  const asNeeded = data.has('asNeeded');
+  const times = asNeeded ? [] : [...new Set(data.get('times').split(',').map(time => time.trim()))].sort();
   if (times.some(time => !validDoseTime(time))) { editorStatus.textContent = 'Wpisz godziny w formacie GG:MM, oddzielone przecinkiem.'; return; }
   const name = data.get('name').trim();
   if (!name) { editorStatus.textContent = 'Wpisz nazwę leku.'; return; }
@@ -1229,11 +1249,12 @@ async function saveMedicine() {
       });
     } catch { editorStatus.textContent = 'Nie udało się odczytać zdjęcia.'; return; }
   }
-  const med = {stockDate:localDay(), stockThrough:localDay(), id:old ? old.id : (globalThis.crypto?.randomUUID?.() || String(Date.now())), name, purpose:data.get('purpose').trim(), times, photo, mg:data.get('mg').trim()};
+  const med = {stockDate:localDay(), stockThrough:localDay(), id:old ? old.id : (globalThis.crypto?.randomUUID?.() || String(Date.now())), name, purpose:data.get('purpose').trim(), times, asNeeded, photo, mg:data.get('mg').trim()};
   if (old?.notes) med.notes = old.notes;
   if (old?.purchases) med.purchases = old.purchases;
   if (old?.stockCounts) med.stockCounts = old.stockCounts;
-  for (const field of ['dose','pack','boxes']) med[field] = Number(data.get(field));
+  for (const field of ['pack','boxes']) med[field] = Number(data.get(field));
+  med.dose = asNeeded ? null : Number(data.get('dose'));
   med.loose = Number(data.get('loose') || 0);
   const meds = old ? state.meds.map(item => item.id === old.id ? med : item) : [...state.meds,med];
   if (save({...state,meds})) { editor.close(); render(); status.textContent = storageNotice.hidden ? 'Zapisano lek i aktualny zapas.' : 'Zaktualizowano lek w otwartej aplikacji. Pobierz kopię, aby zachować zmiany.'; }
