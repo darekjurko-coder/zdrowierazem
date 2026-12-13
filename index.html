@@ -673,7 +673,7 @@ function stockCountFields(med, id) {
   const history = entries.map(item => '<tr><th scope="row">' + calendarFormat.format(new Date(item.date + 'T12:00:00')) +
     '</th><td>' + item.boxes + '</td><td>' + item.loose + '</td><td>' + (item.boxes * item.pack + item.loose) + '</td></tr>').join('');
   return '<details class="info-disclosure" data-note-section="stock"><summary>Inwentaryzacja zapasu</summary>' +
-    '<p class="muted">Wpisz stan policzony w dniu wizyty. Najnowszy pomiar zastępuje szacowany zapas. Dawki będą odejmowane od następnego dnia po pomiarze.</p>' +
+    '<p class="muted">Wpisz stan policzony w dniu wizyty. Puste pole liczby oznacza 0, jeśli uzupełnisz drugie. Najnowszy pomiar zastępuje szacowany zapas. Dawki będą odejmowane od następnego dnia po pomiarze.</p>' +
     '<div class="stock-count-row"><label>Data pomiaru<input data-count-field="date" type="date" value="' + localDay() + '" max="' + localDay() + '"></label>' +
     '<label>Pełne opakowania<input data-count-field="boxes" type="number" min="0" max="10000" step="1" inputmode="numeric" placeholder="0"></label>' +
     '<label>Luźne tabletki<input data-count-field="loose" type="number" min="0" max="10000" step="1" inputmode="numeric" placeholder="0"></label>' +
@@ -1167,10 +1167,14 @@ view.addEventListener('click', async event => {
     if (!med) return;
     const field = name => panel.querySelector('[data-count-field="' + name + '"]');
     const date = field('date').value;
-    const boxes = field('boxes').valueAsNumber;
-    const loose = field('loose').valueAsNumber;
-    if (!isPurchaseDate(date) || date > localDay() || ![boxes,loose].every(n => Number.isInteger(n) && n >= 0 && n <= 10000)) {
-      panel.querySelector('[data-count-status]').textContent = 'Wpisz datę oraz obie liczby. Jeśli nie ma opakowań lub luźnych tabletek, wpisz 0.';
+    const boxesInput = field('boxes');
+    const looseInput = field('loose');
+    const boxes = boxesInput.value === '' ? 0 : boxesInput.valueAsNumber;
+    const loose = looseInput.value === '' ? 0 : looseInput.valueAsNumber;
+    if (!isPurchaseDate(date) || date > localDay() || boxesInput.validity.badInput || looseInput.validity.badInput ||
+        (boxesInput.value === '' && looseInput.value === '') ||
+        ![boxes,loose].every(n => Number.isInteger(n) && n >= 0 && n <= 10000)) {
+      panel.querySelector('[data-count-status]').textContent = 'Wpisz datę i przynajmniej jedną liczbę całkowitą od 0 do 10 000. Dla całkowicie pustego zapasu wpisz 0.';
       return;
     }
     const {next,apply} = setStockCount(state,med,{date,boxes,loose,pack:med.pack});
@@ -1179,8 +1183,12 @@ view.addEventListener('click', async event => {
     const currentPanel = document.getElementById('med-info-' + med.id);
     const stockPanel = currentPanel.querySelector('[data-note-section="stock"]');
     stockPanel.open = true;
+    stockPanel.querySelector('[data-count-field="date"]').value = date;
+    stockPanel.querySelector('[data-count-field="boxes"]').value = String(boxes);
+    stockPanel.querySelector('[data-count-field="loose"]').value = String(loose);
+    const currentMed = state.meds.find(item => item.id === med.id);
     stockPanel.querySelector('[data-count-status]').textContent =
-      (apply ? 'Zapisano pomiar i przeliczono zapas.' : 'Zapisano pomiar w historii. Bieżący zapas opiera się na nowszym wpisie.') +
+      (apply ? 'Zapisano pomiar. Bieżący zapas: ' + total(currentMed) + ' tabl.' : 'Zapisano pomiar w historii. Bieżący zapas opiera się na nowszym wpisie.') +
       (storageNotice.hidden ? '' : ' Pobierz kopię, aby zachować zmianę.');
     stockPanel.querySelector('[data-save-count]').focus();
     return;
