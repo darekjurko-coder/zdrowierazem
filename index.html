@@ -454,6 +454,7 @@ main.facility-workspace{max-width:none;padding-inline:clamp(12px,1.8vw,32px)}
 <div class="entry-brand"><span aria-hidden="true">+</span>Zdrowie Razem</div>
 <h1 id="entry-title" tabindex="-1">Zaloguj się</h1>
 <p>Otwórz swój plan leków i sprawdź domowy zapas.</p>
+<p id="guest-transfer-hint" class="entry-note" hidden>Wybierz konto Google. Potem u góry kliknij „Przenieś dane gościa”, aby skopiować zapisane wpisy.</p>
 <div id="google-signin" aria-describedby="google-status"></div>
 <p id="google-status" class="entry-note" role="status">Łączę z Google…</p>
 <button id="enter-guest" type="button" class="primary">Wejdź bez konta</button>
@@ -477,7 +478,7 @@ main.facility-workspace{max-width:none;padding-inline:clamp(12px,1.8vw,32px)}
 
 </aside>
 <div class="workspace">
-<div class="context-bar"><span>Zdrowie Razem <span aria-hidden="true">/</span> <strong id="activeSection">Naszykuj lekarstwa</strong></span><div class="account-actions"><div id="clinic-header" class="clinic-header" hidden></div><button type="button" id="copy-guest-data" hidden>Przenieś dane gościa</button><span class="local-status" id="active-account">Gość</span><button id="entry-back" class="entry-back" type="button">Wyloguj się</button></div></div>
+<div class="context-bar"><span>Zdrowie Razem <span aria-hidden="true">/</span> <strong id="activeSection">Naszykuj lekarstwa</strong></span><div class="account-actions"><div id="clinic-header" class="clinic-header" hidden></div><button type="button" id="guest-to-google" class="primary">Zaloguj się i przenieś dane</button><button type="button" id="copy-guest-data" class="primary" hidden>Przenieś dane gościa</button><span class="local-status" id="active-account">Gość</span><button id="entry-back" class="entry-back" type="button">Wyloguj się</button></div></div>
 <main id="main" tabindex="-1">
 <section id="view"></section><p id="status" role="status"></p>
 <p id="storageNotice" class="notice" role="status" hidden></p>
@@ -556,6 +557,7 @@ main.facility-workspace{max-width:none;padding-inline:clamp(12px,1.8vw,32px)}
 const entryScreen = document.querySelector('#entry-screen');
 const appShell = document.querySelector('#app-shell');
 const guestKey = 'zdrowierazem-guest-session';
+const guestTransferKey = 'zdrowierazem-guest-transfer';
 let signedInGoogle = false;
 function showApp(open, moveFocus = true) {
   entryScreen.hidden = open;
@@ -563,10 +565,22 @@ function showApp(open, moveFocus = true) {
   if (moveFocus) document.querySelector(open ? '#main' : '#entry-title').focus();
 }
 document.querySelector('#enter-guest').addEventListener('click', () => {
-  try { sessionStorage.setItem(guestKey,'yes'); } catch {}
+  try {
+    sessionStorage.setItem(guestKey,'yes');
+    sessionStorage.removeItem(guestTransferKey);
+  } catch {}
+  document.querySelector('#guest-transfer-hint').hidden = true;
   page = 'today';
   render();
   showApp(true);
+});
+document.querySelector('#guest-to-google').addEventListener('click', () => {
+  try {
+    sessionStorage.removeItem(guestKey);
+    sessionStorage.setItem(guestTransferKey,'yes');
+  } catch {}
+  document.querySelector('#guest-transfer-hint').hidden = false;
+  showApp(false);
 });
 document.querySelector('#entry-back').addEventListener('click', async () => {
   try {
@@ -3102,6 +3116,12 @@ function loadLocalHealthData(storageKey) {
   return null;
 }
 
+function hasSavedHealthData(data) {
+  return Boolean(data && Object.entries(data).some(([field,value]) =>
+    !['seeded','detailsUpdated'].includes(field) && (value && typeof value === 'object' ?
+      Object.keys(value).length > 0 : Boolean(value))));
+}
+
 function openGoogleAccount(account) {
   if (!account || !/^[0-9a-f]{64}$/.test(account.id)) return;
   signedInGoogle = true;
@@ -3110,10 +3130,24 @@ function openGoogleAccount(account) {
   state = accountData || {meds:[],taken:{},clinic:'',homeKit:[],measurements:[],labResults:[]};
   document.querySelector('#active-account').textContent = account.label || 'Konto Google';
   const migrate = document.querySelector('#copy-guest-data');
-  migrate.hidden = Boolean(accountData) || !loadLocalHealthData(guestStorageKey);
+  const guestDataExists = hasSavedHealthData(loadLocalHealthData(guestStorageKey));
+  const accountDataExists = hasSavedHealthData(accountData);
+  document.querySelector('#guest-to-google').hidden = true;
+  migrate.hidden = accountDataExists || !guestDataExists;
+  let transferRequested = false;
+  try {
+    transferRequested = sessionStorage.getItem(guestTransferKey) === 'yes';
+    sessionStorage.removeItem(guestTransferKey);
+  } catch {}
   page = location.hash === '#moje-leki' ? 'meds' : 'today';
   render();
   showApp(true,false);
+  if (transferRequested && !migrate.hidden) {
+    status.textContent = 'Zalogowano przez Google. Kliknij „Przenieś dane gościa”, aby skopiować wpisy.';
+    migrate.focus({preventScroll:true});
+  } else if (transferRequested && accountDataExists) {
+    status.textContent = 'Profil ma już zapisane dane. Oryginał wpisów gościa pozostał w tej przeglądarce.';
+  }
 }
 
 async function startGoogleLogin() {
@@ -3153,15 +3187,18 @@ async function startGoogleLogin() {
     });
     google.accounts.id.renderButton(box,{type:'standard',text:'signin_with',size:'large',theme:'outline',locale:'pl'});
     feedback.textContent = '';
+    try {
+      if (sessionStorage.getItem(guestTransferKey) === 'yes') document.querySelector('#guest-transfer-hint').hidden = false;
+    } catch {}
   } catch {
     feedback.textContent = 'Logowanie Google jest chwilowo niedostępne. Możesz wejść bez konta.';
   }
 }
 
 document.querySelector('#copy-guest-data').addEventListener('click',() => {
-  if (!signedInGoogle || loadLocalHealthData(key)) return;
+  if (!signedInGoogle || hasSavedHealthData(loadLocalHealthData(key))) return;
   const guestData = loadLocalHealthData(guestStorageKey);
-  if (!guestData) return;
+  if (!hasSavedHealthData(guestData)) return;
   if (!confirm('Skopiować dane trybu gościa z tej przeglądarki do bieżącego konta Google?')) return;
   save(guestData);
   document.querySelector('#copy-guest-data').hidden = true;
