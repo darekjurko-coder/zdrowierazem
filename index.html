@@ -6,6 +6,13 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <style>
+.medicine-price{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;margin-top:5px;font-size:.8rem;color:#435473;font-weight:400}
+.medicine-price strong{color:#243657}
+.medicine-price button{font-size:.74rem;padding:3px 7px}
+.receipt-list{list-style:none;padding:0}
+.receipt-list li{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}
+.receipt-list li .actions{margin:0}
+
 .care-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
 .care-list{list-style:none;padding:0;margin:0 0 12px}
 .care-list li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:start;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
@@ -493,6 +500,17 @@ main.facility-workspace{max-width:none;padding-inline:clamp(12px,1.8vw,32px)}
 </div><div class="actions"><button type="submit" class="primary">Zapisz dane</button></div>
 <p role="status" id="facility-edit-status"></p>
 </form></dialog>
+<dialog id="medicine-price-dialog" aria-labelledby="medicine-price-title">
+<div class="top"><h2 id="medicine-price-title">Cena za opakowanie</h2><button type="button" id="close-medicine-price">Zamknij</button></div>
+<p id="medicine-price-name"></p>
+<form><div class="grid"><label>Cena od (zł)<input name="minPrice" inputmode="decimal" maxlength="10"></label>
+<label>Cena do (zł)<input name="maxPrice" inputmode="decimal" maxlength="10"></label></div>
+<div class="actions"><button type="submit" class="primary">Zapisz cenę</button></div><p role="status"></p></form></dialog>
+<dialog id="receipt-dialog" aria-labelledby="receipt-title">
+<div class="top"><h2 id="receipt-title">Paragony z apteki</h2><button type="button" id="close-receipts">Zamknij</button></div>
+<form><label>Zdjęcie lub PDF<input type="file" name="receipt" accept="image/png,image/jpeg,image/webp,application/pdf" required></label>
+<div class="actions"><button type="submit" class="primary">Zapisz paragon</button></div><p role="status"></p></form>
+<div id="receipt-list"></div></dialog>
 <dialog id="editor"><form id="medForm"><div class="top"><h2 id="editorTitle">Dodaj lek</h2><button type="button" id="closeEditor">Zamknij</button></div>
 <label class="as-needed-option"><input name="asNeeded" type="checkbox">Doraźnie / w razie potrzeby</label>
 <div class="photo-scan">
@@ -727,6 +745,7 @@ function validPreferredClinic(item) {
     Array.isArray(item.phones) && item.phones.every(phone => typeof phone === 'string' && /^[+\d ()-]+$/.test(phone));
 }
 function validBackup(data) {
+  if (data?.medicineReceipts !== undefined && (!Array.isArray(data.medicineReceipts) || !data.medicineReceipts.every(validLabDocument))) return false;
   if (data?.conditions !== undefined && !validCareEntries(data.conditions,false)) return false;
   if (data?.plannedTests !== undefined && !validCareEntries(data.plannedTests,true)) return false;
   if (data?.preferredClinic != null && !validPreferredClinic(data.preferredClinic)) return false;
@@ -748,6 +767,8 @@ function validBackup(data) {
         typeof med.photo !== 'string' || (med.photo && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(med.photo)) ||
         !Array.isArray(med.times) || med.times.some(time => typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) ||
         !(validNumber(med.pack) && med.pack > 0)) return false;
+    if (![med.priceMin,med.priceMax].every(validMedicinePrice) ||
+        (med.priceMin != null && med.priceMax != null && med.priceMin > med.priceMax)) return false;
     if (med.draft) {
       if (![med.boxes,med.loose,med.dose].every(value => value === null || validNumber(value))) return false;
     } else if (![med.boxes,med.loose].every(validNumber) || (!med.asNeeded && (!validNumber(med.dose) || !med.dose || !med.times.length))) return false;
@@ -810,8 +831,8 @@ function restoreBackup(text) {
     return;
   }
   if (!confirm('Wczytać kopię i zastąpić dane otwarte w aplikacji?')) return;
-  const {meds,taken,clinic,deductions = {},homeKit = [],measurements = [],labResults = [],labDocuments = [],preferredClinic = null,preferredClinics,conditions = [],plannedTests = []} = backup.data;
-  save({meds,taken,clinic,deductions,homeKit,measurements,labResults,labDocuments,preferredClinic,preferredClinics,conditions,plannedTests});
+  const {meds,taken,clinic,deductions = {},homeKit = [],measurements = [],labResults = [],labDocuments = [],preferredClinic = null,preferredClinics,conditions = [],plannedTests = [],medicineReceipts = []} = backup.data;
+  save({meds,taken,clinic,deductions,homeKit,measurements,labResults,labDocuments,preferredClinic,preferredClinics,conditions,plannedTests,medicineReceipts});
   page = 'meds';
   requestMedId = '';
   render();
@@ -1053,7 +1074,8 @@ function renderMedicineTable({today = false, request = false} = {}) {
     const details = detailsFields(med,id);
     const visibility = expanded ? '' : ' hidden';
     const name = '<strong>' + escapeHtml(med.name) + '</strong><div class="muted">' + strength(med) + '</div>' +
-      (med.purpose ? '<div>' + escapeHtml(med.purpose) + '</div>' : '');
+      (med.purpose ? '<div>' + escapeHtml(med.purpose) + '</div>' : '') +
+      (!today && !request ? renderMedicinePrice(med,id) : '');
     const dosage = med.asNeeded ? '<strong>Doraźnie</strong>' : med.dose == null || !med.times.length ? 'Dawkowanie do wpisania' :
       '<strong>' + daily + ' tabl. na dobę</strong><br>' + med.dose + ' tabl. na porę<br>' + schedule(med);
     const stockDate = /^\d{4}-\d{2}-\d{2}$/.test(med.stockDate || '') ? med.stockDate : '';
@@ -1146,7 +1168,7 @@ function kitNavigation() {
     '" aria-pressed="' + (!personal && type === kitType) + '">' + label + '</button>').join('');
   return '<section class="panel"><h2>Moja apteczka domowa</h2><div class="kit-filters" role="group" aria-label="Zakładki apteczki">' +
     '<button type="button" data-kit-medicines aria-pressed="' + personal + '">Moje leki</button>' +
-    filters + '</div></section>';
+    (personal ? '<button type="button" data-open-receipts>Wgraj paragon</button>' : '') + filters + '</div></section>';
 }
 
 function renderHomeKit() {
@@ -2285,6 +2307,8 @@ async function saveMedicine() {
     } catch { editorStatus.textContent = 'Nie udało się odczytać zdjęcia.'; return; }
   }
   const med = {stockDate:localDay(), stockThrough:localDay(), id:old ? old.id : (globalThis.crypto?.randomUUID?.() || String(Date.now())), name, purpose:data.get('purpose').trim(), times, asNeeded, photo, mg:data.get('mg').trim()};
+  if (old?.priceMin != null) med.priceMin = old.priceMin;
+  if (old?.priceMax != null) med.priceMax = old.priceMax;
   if (old?.notes) med.notes = old.notes;
   if (old?.purchases) med.purchases = old.purchases;
   if (old?.stockCounts) med.stockCounts = old.stockCounts;
@@ -2305,6 +2329,130 @@ form.addEventListener('keydown', event => {
   event.preventDefault();
   void saveMedicine();
 });
+const medPriceDialog = document.querySelector('#medicine-price-dialog');
+const receiptDialog = document.querySelector('#receipt-dialog');
+const priceForm = medPriceDialog.querySelector('form');
+const receiptForm = receiptDialog.querySelector('form');
+const priceFormatter = new Intl.NumberFormat('pl-PL',{style:'currency',currency:'PLN'});
+let pricingMedId = '';
+
+function validMedicinePrice(price) {
+  return price == null || (Number.isSafeInteger(price) && price >= 0 && price <= 99999999);
+}
+
+function parseMedicinePrice(input) {
+  const clean = input.trim().replace(',','.');
+  if (!clean) return null;
+  return /^\d{1,6}(?:\.\d{1,2})?$/.test(clean) ? Math.round(Number(clean) * 100) : NaN;
+}
+
+function renderMedicinePrice(med,id) {
+  const lower = med.priceMin;
+  const upper = med.priceMax;
+  const money = value => priceFormatter.format(value / 100);
+  const entered = lower != null || upper != null;
+  const range = lower != null && upper != null ?
+    (lower === upper ? money(lower) : money(lower) + ' – ' + money(upper)) :
+    lower != null ? 'od ' + money(lower) : upper != null ? 'do ' + money(upper) : 'Brak ceny';
+  return '<div class="medicine-price"><span>Cena za opak. <strong>' + range +
+    '</strong></span><button type="button" data-medicine-price="' + id + '">' +
+    (entered ? 'Zmień cenę' : 'Dodaj cenę') + '</button></div>';
+}
+
+function openMedicinePrice(id) {
+  const med = state.meds.find(item => item.id === id);
+  if (!med) return;
+  pricingMedId = id;
+  document.querySelector('#medicine-price-name').textContent = med.name;
+  priceForm.elements.minPrice.value = med.priceMin == null ? '' : (med.priceMin / 100).toFixed(2).replace('.',',');
+  priceForm.elements.maxPrice.value = med.priceMax == null ? '' : (med.priceMax / 100).toFixed(2).replace('.',',');
+  priceForm.querySelector('[role="status"]').textContent = '';
+  medPriceDialog.showModal();
+}
+
+priceForm.addEventListener('submit',event => {
+  event.preventDefault();
+  const priceMin = parseMedicinePrice(priceForm.elements.minPrice.value);
+  const priceMax = parseMedicinePrice(priceForm.elements.maxPrice.value);
+  if (![priceMin,priceMax].every(validMedicinePrice) || (priceMin != null && priceMax != null && priceMin > priceMax)) {
+    priceForm.querySelector('[role="status"]').textContent = 'Wpisz poprawne ceny. Cena od nie może być wyższa od ceny do.';
+    return;
+  }
+  save({...state,meds:state.meds.map(item => item.id === pricingMedId ? {...item,priceMin,priceMax} : item)});
+  medPriceDialog.close();
+  render();
+  status.textContent = storageNotice.hidden ? 'Zapisano cenę opakowania.' : 'Cena jest zapisana w otwartym widoku. Pobierz kopię danych.';
+});
+
+function renderReceipts() {
+  const list = receiptDialog.querySelector('#receipt-list');
+  const receipts = state.medicineReceipts || [];
+  list.innerHTML = receipts.length ? '<ul class="receipt-list">' + receipts.map(item =>
+    '<li><div><strong>' + escapeHtml(item.title) + '</strong><br><small>' +
+    calendarFormat.format(new Date(item.date + 'T12:00:00')) + '</small></div><div class="actions">' +
+    '<button type="button" data-open-receipt="' + escapeHtml(item.id) + '">Otwórz</button>' +
+    '<button type="button" data-remove-receipt="' + escapeHtml(item.id) + '">Usuń</button></div></li>').join('') +
+    '</ul>' : '<p class="muted">Brak zapisanych paragonów.</p>';
+}
+
+document.querySelector('#close-medicine-price').addEventListener('click',() => medPriceDialog.close());
+document.querySelector('#close-receipts').addEventListener('click',() => receiptDialog.close());
+
+receiptForm.addEventListener('submit',async event => {
+  event.preventDefault();
+  const file = receiptForm.elements.receipt.files[0];
+  const feedback = receiptForm.querySelector('[role="status"]');
+  const button = receiptForm.querySelector('[type="submit"]');
+  if (!file || button.disabled) return;
+  button.disabled = true;
+  try {
+    let data;
+    if (['image/jpeg','image/png','image/webp'].includes(file.type)) {
+      if (file.size > 12000000) throw new Error();
+      const canvas = await preparePhoto(file);
+      data = canvas.toDataURL('image/jpeg',.84);
+    } else {
+      if (file.type !== 'application/pdf' || file.size > 2000000) throw new Error();
+      data = await new Promise((resolve,reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+    const item = {id:crypto.randomUUID(),date:localDay(),title:file.name.slice(0,160) || 'Paragon',data};
+    if (!validLabDocument(item)) throw new Error();
+    save({...state,medicineReceipts:[item,...(state.medicineReceipts || [])]});
+    receiptForm.reset();
+    renderReceipts();
+    feedback.textContent = storageNotice.hidden ? 'Zapisano paragon.' : 'Paragon jest w otwartym widoku. Pobierz kopię danych.';
+  } catch {
+    feedback.textContent = 'Wybierz zdjęcie JPG, PNG, WebP lub PDF do 2 MB.';
+  } finally {
+    button.disabled = false;
+  }
+});
+
+receiptDialog.querySelector('#receipt-list').addEventListener('click',event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  const receipts = state.medicineReceipts || [];
+  const item = receipts.find(receipt => receipt.id === (button.dataset.openReceipt || button.dataset.removeReceipt));
+  if (!item) return;
+  if (button.dataset.removeReceipt) {
+    if (!confirm('Usunąć ten paragon?')) return;
+    save({...state,medicineReceipts:receipts.filter(receipt => receipt.id !== item.id)});
+    renderReceipts();
+  } else {
+    const [header,data] = item.data.split(',');
+    const mime = header.slice(5,header.indexOf(';'));
+    const bytes = Uint8Array.from(atob(data),char => char.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes],{type:mime}));
+    window.open(url,'_blank','noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(url),60000);
+  }
+});
+
 view.addEventListener('toggle', event => {
   if (event.target.id === 'home-measurements') homeMeasurementsOpen = event.target.open;
   if (!event.target.matches?.('.info-purchases')) return;
@@ -2584,6 +2732,16 @@ view.addEventListener('click', async event => {
     if ('saveCustomFacility' in button.dataset) button.closest('form').reset();
     facilityResults();
     status.textContent = 'Dodano placówkę do listy w nagłówku.';
+    return;
+  }
+  if (button.dataset.medicinePrice) {
+    openMedicinePrice(button.dataset.medicinePrice);
+    return;
+  }
+  if ('openReceipts' in button.dataset) {
+    renderReceipts();
+    receiptForm.querySelector('[role="status"]').textContent = '';
+    receiptDialog.showModal();
     return;
   }
   if ('kitMedicines' in button.dataset) {
