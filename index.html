@@ -1253,10 +1253,14 @@ const facilities = [
   {id:'alab-armii',name:'ALAB · Punkt Pobrań',address:'ul. Armii Krajowej 46, 05-800 Pruszków',types:['diagnostics'],tests:['lab'],email:'',phones:['22 349 60 12','22 349 11 09'],source:'https://www.alab.pl/punkty-pobran/pruszkow/punkt-pobran-pruszkow-alab-ul-armii-krajowej-46'},
   {id:'alab-prusa',name:'ALAB · Punkt Pobrań',address:'ul. Bolesława Prusa 93, 05-802 Pruszków',types:['diagnostics'],tests:['lab'],email:'',phones:['22 349 60 12','22 729 97 04'],source:'https://www.alab.pl/punkty-pobran/pruszkow/punkt-pobran-pruszkow-alab-ul-boleslawa-prusa-93'}
 ];
-function facilityContact(item) {
-  const links = item.phones.map(phone => '<a href="tel:' + phone.replace(/[^+\d]/g,'') + '">' + escapeHtml(phone) + '</a>');
-  if (item.email) links.push('<a href="mailto:' + encodeURIComponent(item.email) + '">' + escapeHtml(item.email) + '</a>');
-  return '<div class="facility-contacts">' + links.join(' ') + '</div>';
+function facilityContact(item, showLabels = false) {
+  const phones = item.phones.map(phone => '<a href="tel:' + phone.replace(/[^+\d]/g,'') + '">' + escapeHtml(phone) + '</a>').join(' ');
+  const email = item.email ? '<a href="mailto:' + encodeURIComponent(item.email) + '">' + escapeHtml(item.email) + '</a>' : '';
+  if (showLabels) {
+    return '<div class="facility-contact-details"><p><strong>Telefon</strong> ' + (phones || 'Brak w rejestrze') +
+      '</p><p><strong>E-mail</strong> ' + (email || 'Brak w rejestrze') + '</p></div>';
+  }
+  return '<div class="facility-contacts">' + [phones,email].filter(Boolean).join(' ') + '</div>';
 }
 function renderClinicHeader() {
   const header = document.querySelector('#clinic-header');
@@ -1374,19 +1378,20 @@ function facilityResults() {
   panel.querySelector('#facility-count').textContent = results.length.toLocaleString('pl-PL') + ' wyników · ' +
     facilityFilteredPoints.length.toLocaleString('pl-PL') + ' na mapie';
   const list = panel.querySelector('#facility-results');
-  const visible = results.slice(0,facilityPageSize);
   const selectedResult = results.find(item => item.id === mapFacilityId);
-  if (selectedResult && !visible.includes(selectedResult)) visible.unshift(selectedResult);
+  const visible = selectedResult ? [selectedResult,...results.filter(item => item !== selectedResult).slice(0,facilityPageSize - 1)] :
+    results.slice(0,facilityPageSize);
   list.innerHTML = visible.map(item => {
     const selected = item.id === mapFacilityId;
     const brand = facilityBrand(item);
     const saved = state.preferredClinic?.name === item.name && state.preferredClinic.address === item.address;
     return '<article class="facility-card' + (selected ? ' current' : '') + '">' + facilityKindBadge(facilityKind(item)) + '<button class="facility-result-title" type="button" data-map-facility="' +
       item.id + '" aria-pressed="' + selected + '">' + escapeHtml(item.name) + '</button><p>' +
-      escapeHtml([item.city,item.address].filter(Boolean).join(' · ')) + '</p><p class="muted">' +
+      (selected ? '<strong>Adres</strong> ' : '') +
+      escapeHtml([item.city,item.address].filter(Boolean).join(' · ') || 'Brak w rejestrze') + '</p><p class="muted">' +
       escapeHtml(item.tests.slice(0,4).join(' · ')) + '</p><div class="facility-result-details"' + (selected ? '' : ' hidden') + '>' +
       (brand ? '<span role="img" aria-label="' + brand.label + '" class="facility-brand-logo ' + brand.className + '"></span>' : '') +
-      facilityContact(item) + '<div class="actions"><a href="' + facilityNavigation(item) + '" target="_blank" rel="noopener noreferrer">Dojazd</a>' +
+      facilityContact(item,true) + '<div class="actions"><a href="' + facilityNavigation(item) + '" target="_blank" rel="noopener noreferrer">Dojazd</a>' +
       (item.source ? '<a href="' + escapeHtml(item.source) + '" target="_blank" rel="noopener noreferrer">Strona placówki</a>' : '') +
       '<button type="button" data-prefer-facility="' + item.id + '">' + (saved ? 'Moja placówka ✓' : 'Ustaw jako moją placówkę') +
       '</button></div>' + (!Number.isFinite(item.lat) ? '<p class="muted">Brak dopasowanego punktu adresowego.</p>' : '') +
@@ -1394,6 +1399,20 @@ function facilityResults() {
   }).join('') || '<p class="muted">Brak wyników. Zmień miejscowość, badanie lub typ placówki.</p>';
   if (results.length > facilityPageSize) list.insertAdjacentHTML('beforeend','<button type="button" data-facility-more>Pokaż kolejne wyniki</button>');
   if (facilityLeaflet) drawFacilityMarkers(facilityFilteredPoints);
+}
+
+function selectMapFacility(item, center = false) {
+  mapFacilityId = item.id;
+  facilityLeaflet?.closePopup();
+  if (center && facilityLeaflet && Number.isFinite(item.lat)) {
+    facilityLeaflet.setView([item.lat,item.lon],Math.max(16,facilityLeaflet.getZoom()));
+  }
+  facilityResults();
+  const list = view.querySelector('#facility-results');
+  if (list) {
+    list.scrollTop = 0;
+    list.querySelector('.facility-card.current .facility-result-title')?.focus({preventScroll:true});
+  }
 }
 
 function drawFacilityMarkers(items) {
@@ -1427,7 +1446,11 @@ function drawFacilityMarkers(items) {
     const title = count > 1 ? count + ' placówek' : label + ' · ' + item.name;
     const marker = L.marker([item.lat,item.lon],{icon,title,zIndexOffset:active ? 1000 : 0}).addTo(facilityMarkers);
     marker.on('click',() => {
-      if (count > 1 && zoom < 15) {
+      if (count === 1) {
+        selectMapFacility(item);
+        return;
+      }
+      if (zoom < 15) {
         map.fitBounds(bucket.map(place => [place.lat,place.lon]),{maxZoom:16,padding:[35,35]});
         return;
       }
@@ -1435,7 +1458,7 @@ function drawFacilityMarkers(items) {
       for (const place of bucket) {
         const button = document.createElement('button');
         button.type = 'button';
-        button.dataset.mapFacility = place.id;
+        button.addEventListener('click',() => selectMapFacility(place));
         button.textContent = facilityKindLabels[facilityKind(place)] + ' · ' + place.name;
         content.append(button);
       }
@@ -2013,16 +2036,8 @@ view.addEventListener('click', async event => {
   if ('facilityMore' in button.dataset) { facilityPageSize += 30; facilityResults(); return; }
   if ('facilityFit' in button.dataset) { fitFacilityResults(); return; }
   if (button.dataset.mapFacility) {
-    mapFacilityId = button.dataset.mapFacility;
-    const match = mapPlaces?.find(item => item.id === mapFacilityId);
-    if (facilityLeaflet && Number.isFinite(match?.lat)) {
-      facilityLeaflet.closePopup();
-      facilityLeaflet.setView([match.lat,match.lon],16);
-    }
-    facilityResults();
-    const card = view.querySelector('.facility-card.current');
-    card?.scrollIntoView({block:'nearest'});
-    card?.querySelector('button')?.focus({preventScroll:true});
+    const match = mapPlaces?.find(item => item.id === button.dataset.mapFacility);
+    if (match) selectMapFacility(match,true);
     return;
   }
   if (button.dataset.preferFacility || 'saveCustomFacility' in button.dataset || 'clearFacility' in button.dataset) {
