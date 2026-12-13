@@ -336,6 +336,12 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .lab-editor{margin-top:12px}.lab-editor summary{cursor:pointer;color:#3445a3;font-weight:700}
 .lab-editor[open] summary{margin-bottom:10px}
 #lab-feedback:empty{display:none}
+.lab-import-actions,.lab-file,.lab-file-actions{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px}
+.lab-import-actions{margin-top:8px}.lab-import-actions label{flex:1 1 190px}
+#lab-import{margin-bottom:12px;padding:12px;border:1px solid var(--line);border-radius:11px;background:#f8faff}
+#lab-import [data-lab-file-status]{margin:8px 0 0;font-size:.85rem;color:var(--muted)}
+.lab-file{align-items:center;justify-content:space-between;padding:8px 11px;border-bottom:1px solid var(--line)}
+.lab-file-actions button{font-size:.82rem;padding:5px 8px}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -605,7 +611,13 @@ function validHealthEntry(entry, kind) {
     values.every(value => value === '' || (/^\d+(?:\.\d+)?$/.test(value) && Number.isFinite(Number(value)) && Number(value) > 0)) &&
     values.some(Boolean) && Boolean(entry.upper) === Boolean(entry.lower);
 }
+function validLabDocument(item) {
+  return item && typeof item.id === 'string' && isPurchaseDate(item.date) && typeof item.title === 'string' &&
+    item.title.trim() && typeof item.data === 'string' && item.data.length <= 2800000 &&
+    /^data:(?:application\/pdf|image\/(?:png|jpeg|webp));base64,[A-Za-z0-9+/=]+$/.test(item.data);
+}
 function validBackup(data) {
+  if (data?.labDocuments !== undefined && (!Array.isArray(data.labDocuments) || !data.labDocuments.every(validLabDocument))) return false;
   for (const kind of ['measurements','labResults']) {
     if (data?.[kind] !== undefined && (!Array.isArray(data[kind]) || !data[kind].every(entry => validHealthEntry(entry,kind)))) return false;
   }
@@ -683,8 +695,8 @@ function restoreBackup(text) {
     return;
   }
   if (!confirm('Wczytać kopię i zastąpić dane otwarte w aplikacji?')) return;
-  const {meds,taken,clinic,deductions = {},homeKit = [],measurements = [],labResults = []} = backup.data;
-  save({meds,taken,clinic,deductions,homeKit,measurements,labResults});
+  const {meds,taken,clinic,deductions = {},homeKit = [],measurements = [],labResults = [],labDocuments = []} = backup.data;
+  save({meds,taken,clinic,deductions,homeKit,measurements,labResults,labDocuments});
   page = 'meds';
   requestMedId = '';
   render();
@@ -1046,21 +1058,67 @@ function renderHomeKit() {
     (active ? '<button type="button" data-kit-cancel>Anuluj</button><button type="button" class="purchase-remove" data-kit-delete>Usuń produkt</button>' : '') +
     '</div></form></section>';
 }
-function labCards(records) {
+function labCards(records, documents) {
   const groups = new Map();
-  for (const item of records) {
-    if (!groups.has(item.date)) groups.set(item.date,[]);
-    groups.get(item.date).push(item);
+  for (const item of [...records,...documents]) {
+    if (!groups.has(item.date)) groups.set(item.date,{results:[],files:[]});
+    groups.get(item.date)[item.data ? 'files' : 'results'].push(item);
   }
-  return [...groups].sort(([first],[second]) => second.localeCompare(first)).map(([date,items]) =>
+  return [...groups].sort(([first],[second]) => second.localeCompare(first)).map(([date,{results,files}]) =>
     '<article class="lab-card"><h4>Badanie z ' + calendarFormat.format(new Date(date + 'T12:00:00')) + '</h4>' +
-    '<table aria-label="Wyniki z ' + escapeHtml(date) + '"><thead><tr><th scope="col">Parametr</th>' +
+    files.map(file => {
+      const id = escapeHtml(file.id);
+      const isPDF = file.data.startsWith('data:application/pdf');
+      return '<div class="lab-file"><div><strong>' + escapeHtml(file.title) + '</strong> <small>' + (isPDF ? 'PDF' : 'Zdjęcie') +
+        '</small></div><div class="lab-file-actions"><button type="button" data-lab-document-open="' + id + '">Otwórz</button>' +
+        '<button type="button" data-lab-document-download="' + id + '">' + (isPDF ? 'Pobierz PDF' : 'Pobierz zdjęcie') +
+        '</button><button type="button" class="purchase-remove" data-lab-document-remove="' + id + '">Usuń</button></div></div>';
+    }).join('') +
+    (results.length ? '<table aria-label="Wyniki z ' + escapeHtml(date) + '"><thead><tr><th scope="col">Parametr</th>' +
     '<th scope="col">Wynik</th><th scope="col"><span class="sr">Działania</span></th></tr></thead><tbody>' +
-    items.map(item => '<tr><th scope="row">' + escapeHtml(item.name) + '</th><td><strong>' +
+    results.map(item => '<tr><th scope="row">' + escapeHtml(item.name) + '</th><td><strong>' +
       escapeHtml(item.result) + '</strong> <small>' + escapeHtml(item.unit) +
       '</small></td><td><button type="button" aria-label="Edytuj wynik: ' + escapeHtml(item.name) +
       '" data-health-edit="labResults" data-health-id="' + escapeHtml(item.id) + '">Edytuj</button></td></tr>').join('') +
-    '</tbody></table></article>').join('');
+    '</tbody></table>' : '') + '</article>').join('');
+}
+let pendingLabFile = '';
+let labFileRevision = 0;
+function labImportForm() {
+  return '<form id="lab-import"><div class="health-fields"><label>Data badania<input name="labDate" type="date" required max="' +
+    localDay() + '" value="' + localDay() + '"></label><label>Nazwa badania<input name="labTitle" required maxlength="120" placeholder="np. morfologia"></label></div>' +
+    '<div class="lab-import-actions"><label>Importuj PDF lub zdjęcie<input id="lab-file" type="file" accept="application/pdf,image/*"></label>' +
+    '<label>Wklej zdjęcie ze schowka<input id="lab-paste" type="text" readonly placeholder="Kliknij tutaj i naciśnij Ctrl+V"></label>' +
+    '<button type="button" class="primary" data-save-lab-document>Zapisz dokument</button></div>' +
+    '<p data-lab-file-status role="status">Ustaw datę z wyniku i dodaj plik do 2 MB. Wartości parametrów można wpisać osobno.</p></form>';
+}
+async function selectLabFile(file) {
+  const form = view.querySelector('#lab-import');
+  if (!file || !form) return;
+  const revision = ++labFileRevision;
+  pendingLabFile = '';
+  const feedback = form.querySelector('[data-lab-file-status]');
+  try {
+    let encoded;
+    if (file.type.startsWith('image/')) {
+      const canvas = await preparePhoto(file);
+      encoded = canvas.toDataURL('image/jpeg',.84);
+    } else {
+      if (file.type !== 'application/pdf' || file.size > 2000000) throw new Error('format');
+      encoded = await new Promise((resolve,reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+    if (revision !== labFileRevision || !form.isConnected) return;
+    if (encoded.length > 2800000) throw new Error('size');
+    pendingLabFile = encoded;
+    feedback.textContent = 'Wybrano dokument. Sprawdź datę i kliknij „Zapisz dokument”.';
+  } catch {
+    if (revision === labFileRevision && form.isConnected) feedback.textContent = 'Wybierz czytelne zdjęcie lub plik PDF do 2 MB.';
+  }
 }
 function healthSection(kind) {
   const lab = kind === 'labResults';
@@ -1089,8 +1147,9 @@ function healthSection(kind) {
     (active ? '<button type="button" data-health-cancel="' + kind + '">Anuluj</button><button type="button" class="purchase-remove" data-health-delete="' + kind + '">Usuń wpis</button>' : '') +
     '</div><p data-health-status role="status"></p></form>';
   if (lab) {
-    return '<section class="panel health-panel"><h3>Wyniki badań krwi</h3>' +
-      (records.length ? '<div class="lab-cards">' + labCards(records) + '</div>' : '<p class="muted">Brak zapisanych wyników.</p>') +
+    const documents = state.labDocuments || [];
+    return '<section class="panel health-panel"><h3>Wyniki badań krwi</h3>' + labImportForm() +
+      (records.length || documents.length ? '<div class="lab-cards">' + labCards(records,documents) + '</div>' : '<p class="muted">Brak zapisanych badań.</p>') +
       '<details class="lab-editor"' + (active ? ' open' : '') + '><summary>' + (active ? 'Edytuj wynik' : 'Dodaj wynik badania') +
       '</summary>' + editorForm + '</details><p id="lab-feedback" role="status"></p></section>';
   }
@@ -1101,6 +1160,8 @@ function healthSection(kind) {
     '<p class="muted">Brak zapisanych wpisów.</p>') + '</section>';
 }
 function render() {
+  pendingLabFile = '';
+  labFileRevision++;
   hidePackagePreview();
   renderedDay = localDay();
   reconcileStock(renderedDay);
@@ -1133,7 +1194,7 @@ function render() {
   } else if (page === 'kit') {
     renderHomeKit();
   } else {
-    view.innerHTML = '<h2>Pomiary i opieka</h2>' + healthSection('labResults') + healthSection('measurements');
+    view.innerHTML = '<h2>Pomiary i opieka</h2>' + healthSection('measurements') + healthSection('labResults');
   }
 }
 const scanStatus = document.querySelector('#scanStatus');
@@ -1370,7 +1431,13 @@ view.addEventListener('input', event => {
   const message = view.querySelector('#message');
   if (message) message.value = requestMessage(requestedMedicines());
 });
+view.addEventListener('paste', event => {
+  if (event.target.id !== 'lab-paste') return;
+  const file = [...(event.clipboardData?.items || [])].find(item => item.type.startsWith('image/'))?.getAsFile();
+  if (file) { event.preventDefault(); void selectLabFile(file); }
+});
 view.addEventListener('change', event => {
+  if (event.target.id === 'lab-file') { void selectLabFile(event.target.files[0]); return; }
   if (event.target.dataset.requestMed) {
     if (event.target.checked) selectedForRequest.add(event.target.dataset.requestMed);
     else selectedForRequest.delete(event.target.dataset.requestMed);
@@ -1450,6 +1517,49 @@ view.addEventListener('click', async event => {
     }
     calendar.innerHTML = purchaseCalendar(med);
     calendar.querySelector(focus)?.focus();
+    return;
+  }
+  if ('saveLabDocument' in button.dataset) {
+    const form = button.closest('form');
+    if (!form.reportValidity()) return;
+    const date = form.elements.labDate.value;
+    const title = form.elements.labTitle.value.trim();
+    const item = {id:globalThis.crypto?.randomUUID?.() || String(Date.now()),date,title,data:pendingLabFile};
+    if (!validLabDocument(item) || date > localDay()) {
+      form.querySelector('[data-lab-file-status]').textContent = 'Podaj datę i nazwę badania oraz dodaj PDF lub zdjęcie.';
+      return;
+    }
+    save({...state,labDocuments:[...(state.labDocuments || []),item]});
+    render();
+    view.querySelector('#lab-feedback').textContent = storageNotice.hidden ?
+      'Zapisano dokument badania.' : 'Dodano dokument. Pobierz kopię, aby zachować zmianę.';
+    return;
+  }
+  const labDocumentId = button.dataset.labDocumentOpen || button.dataset.labDocumentDownload || button.dataset.labDocumentRemove;
+  if (labDocumentId) {
+    const item = (state.labDocuments || []).find(file => file.id === labDocumentId);
+    if (!validLabDocument(item)) return;
+    if (button.dataset.labDocumentRemove) {
+      if (!confirm('Usunąć dokument z historii badań?')) return;
+      save({...state,labDocuments:state.labDocuments.filter(file => file.id !== labDocumentId)});
+      render();
+      view.querySelector('#lab-feedback').textContent = 'Usunięto dokument.';
+      return;
+    }
+    const [header,data] = item.data.split(',');
+    const mime = header.slice(5,header.indexOf(';'));
+    const bytes = Uint8Array.from(atob(data),char => char.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes],{type:mime}));
+    if (button.dataset.labDocumentOpen) window.open(url,'_blank','noopener,noreferrer');
+    else {
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = (item.title.replace(/[\\/:*?"<>|]/g,'-') || 'Badanie') + (mime === 'application/pdf' ? '.pdf' : '.' + mime.split('/')[1]);
+      document.body.append(link);
+      link.click();
+      link.remove();
+    }
+    setTimeout(() => URL.revokeObjectURL(url),60000);
     return;
   }
   if (button.dataset.healthEdit || button.dataset.healthCancel) {
