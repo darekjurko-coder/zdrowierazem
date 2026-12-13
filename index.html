@@ -281,6 +281,11 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .purchase-entry .purchase-action{min-width:66px;height:36px;border-radius:8px;padding:0 9px;font-size:.81rem;font-weight:650}
 @media(max-width:600px){.purchase-entry .purchase-existing{flex-basis:100%}.purchase-entry .purchase-record{grid-template-columns:104px 62px}.purchase-entry .purchase-record-actions{grid-column:1/-1}}
 .count-history .count-actions{text-align:right;white-space:nowrap}
+.refill-periods{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.refill-period[aria-pressed=true]{background:#e8edff;border-color:#5366d8;color:#203e9c}
+.refill-panel th,.refill-panel td{padding:9px 10px}
+.refill-panel thead{background:#edf1fd;color:#344067}
+.refill-panel td:last-child strong{color:#253673}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -712,6 +717,23 @@ function detailsFields(med, id) {
     escapeHtml(notes.leaflet || '') + '</textarea></label></details>' +
     '<div class="actions"><button type="button" class="primary" data-save-info="' + id + '">Zapisz informacje</button></div><p data-info-status role="status"></p></section>';
 }
+const orderPeriods = [[7,'1 tydzień'],[14,'2 tygodnie'],[30,'1 miesiąc'],[60,'2 miesiące'],[90,'3 miesiące']];
+function refillSummary(meds) {
+  const selector = orderPeriods.map(([period,label]) => '<button type="button" class="refill-period" data-refill-period="' +
+    period + '" aria-pressed="' + (period === days) + '">' + label + '</button>').join('');
+  const rows = meds.map(med => {
+    const name = '<tr><th scope="row">' + escapeHtml(med.name) + '<br><small>' + strength(med) + '</small></th>';
+    if (med.draft) return name + '<td colspan="4" class="muted">Uzupełnij dawkowanie i zapas.</td></tr>';
+    const {needed,missing,packs} = calculate(med,days);
+    return name + '<td>' + needed + '</td><td>' + total(med) + '</td><td>' + missing +
+      '</td><td><strong>' + packs + ' opak.</strong>' + (packs ? ' po ' + med.pack + ' tabl.' : '') + '</td></tr>';
+  }).join('');
+  return '<section class="panel refill-panel"><h3>Zapotrzebowanie do lekarza</h3>' +
+    '<div class="refill-periods" role="group" aria-label="Okres zapotrzebowania">' + selector + '</div>' +
+    '<p class="muted">Przeliczenie na ' + days + ' dni według zapisanego dawkowania i bieżącego zapasu.</p>' +
+    '<div class="scroll"><table aria-label="Zapotrzebowanie do lekarza"><thead><tr><th scope="col">Lek</th><th scope="col">Potrzeba tabletek</th><th scope="col">Tabletki w domu</th><th scope="col">Brakuje tabletek</th><th scope="col">Opakowania do zgłoszenia</th></tr></thead><tbody>' +
+    rows + '</tbody></table></div><div class="actions"><button class="primary" data-open-request>Przygotuj prośbę do przychodni</button></div></section>';
+}
 function renderMedicineTable({today = false, request = false} = {}) {
   const title = request ? 'Prośba o receptę' : today ? 'Dzisiaj · plan leków' : 'Moje leki';
   const todayKey = localDay();
@@ -724,8 +746,8 @@ function renderMedicineTable({today = false, request = false} = {}) {
       for (const entry of entries) monthly.set(entry.id,(monthly.get(entry.id) || 0) + entry.amount);
     }
   }
-  const options = [30,60,90].map(day => '<option value="' + day + '"' + (day === days ? ' selected' : '') + '>' +
-    (day / 30) + (day === 30 ? ' miesiąc' : ' miesiące') + ' (' + day + ' dni)</option>').join('');
+  const options = orderPeriods.map(([day,label]) => '<option value="' + day + '"' + (day === days ? ' selected' : '') + '>' +
+    label + ' (' + day + ' dni)</option>').join('');
   const meds = request && requestMedId ? state.meds.filter(med => med.id === requestMedId) : state.meds;
   const layout = request ? 'list' : medicineLayout;
   const layoutTools = request ? '' : '<div class="layout-tools"><div class="layout-switch" role="group" aria-label="Widok leków">' +
@@ -792,7 +814,7 @@ function renderMedicineTable({today = false, request = false} = {}) {
     '</p></div><div class="actions"><label>Okres zamówienia <select id="period">' + options +
     '</select></label><button data-add class="primary">+ Dodaj lek</button></div></div>' +
     layoutTools + (today ? '<p class="muted"><strong>' + month + '</strong> · Zapas szacowany według dawkowania. Minione dni rozliczają się automatycznie.</p>' : '') + (rows ? listing : '<p class="empty">Dodaj pierwszy lek, aby ułożyć harmonogram.</p>') +
-    (!request && rows ? '<div class="actions"><button class="primary" data-open-request>Przygotuj prośbę do przychodni</button></div>' : '') + '</section>';
+    '</section>' + (!request && rows ? refillSummary(meds) : '');
 }
 // Inventory follows the recorded daily schedule for completed local dates.
 function reconcileStock(today) {
@@ -1254,6 +1276,12 @@ view.addEventListener('click', async event => {
     page = 'request';
     render();
     view.querySelector('#mailForm input').focus();
+    return;
+  }
+  if ('refillPeriod' in button.dataset) {
+    days = Number(button.dataset.refillPeriod);
+    render();
+    view.querySelector('[data-refill-period="' + days + '"]')?.focus();
     return;
   }
   if ('openRequest' in button.dataset) {
