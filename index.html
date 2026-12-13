@@ -152,17 +152,9 @@ main{padding:19px 14px}.prep-card{grid-template-columns:1fr;gap:12px;padding:16p
 .info-row>td{padding:10px!important;background:#f2f5ff}
 .info-editor{margin:0;padding:12px;border:1px solid var(--line);border-radius:11px;background:#fff}
 .info-editor h3{margin:0 0 8px;font-size:18px}
-.info-detail-table{min-width:0;width:100%;table-layout:fixed}
-.info-detail-table th{width:36%;text-align:left;overflow-wrap:anywhere}
-.info-detail-table td{width:64%}
-.info-detail-table th,.info-detail-table td{padding:8px;vertical-align:middle;border-bottom:1px solid var(--line)}
-.info-detail-table textarea{min-height:66px}
-.info-detail-table input,.info-detail-table textarea{font-weight:400}
 .med-tiles.large .tile-head .info-toggle{justify-self:start}
 @media(max-width:735px){
 .unified-table tbody .info-row>td{grid-column:1/-1}
-.info-detail-table tbody tr,.unified-table .info-detail-table tbody tr{grid-template-columns:1fr;padding:3px 0}
-.info-detail-table th,.info-detail-table td{width:auto}
 }
 .workspace{min-width:0}
 .context-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px clamp(20px,4vw,48px);background:#fff;border-bottom:1px solid var(--line);color:#53617f;font-size:14px}
@@ -196,6 +188,12 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 @media(max-width:590px){.context-bar{flex-wrap:wrap}.entry-back{padding:7px 9px}}
 .unified-table .info-toggle,.med-tile .info-toggle{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:5px 9px!important;font-size:13px!important;line-height:1.25;margin-top:8px;white-space:normal;text-align:left}
 .unified-table .table-med{align-items:flex-start}
+.info-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.info-fields textarea{min-height:84px}
+.info-leaflet{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.info-leaflet textarea{min-height:145px}
+.info-fields input,.info-fields textarea,.info-leaflet textarea{font-weight:400}
+@media(max-width:590px){.info-fields{grid-template-columns:1fr}}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -367,7 +365,7 @@ function validBackup(data) {
     } else if (![med.boxes,med.loose,med.dose].every(validNumber) || !med.dose || !med.times.length) return false;
     if (med.notes !== undefined && (!med.notes || Array.isArray(med.notes) ||
         typeof med.notes !== 'object' ||
-        ['started','instructions','questions'].some(field => typeof med.notes[field] !== 'string'))) return false;
+        (['started','instructions','questions'].some(field => typeof med.notes[field] !== 'string') || (med.notes.leaflet !== undefined && typeof med.notes.leaflet !== 'string')))) return false;
     ids.add(med.id);
   }
   return Object.values(data.taken).every(day => day && typeof day === 'object' && !Array.isArray(day) &&
@@ -505,15 +503,13 @@ function detailsFields(med, id) {
   const notes = med.notes || {};
   const heading = 'Informacje o leku ' + escapeHtml(med.name);
   return '<section class="info-editor" aria-label="' + heading + '" data-info-editor="' + id + '">' +
-    '<h3>' + heading + '</h3><table class="info-detail-table" aria-label="' + heading + '"><tbody>' +
-    '<tr><th scope="row"><label for="info-purpose-' + id + '">Na co przyjmujesz lek</label></th>' +
-    '<td><input id="info-purpose-' + id + '" data-info-field="purpose" maxlength="160" value="' + escapeHtml(med.purpose || '') + '"></td></tr>' +
-    '<tr><th scope="row"><label for="info-started-' + id + '">Data rozpoczęcia</label></th>' +
-    '<td><input id="info-started-' + id + '" data-info-field="started" type="date" value="' + escapeHtml(notes.started || '') + '"></td></tr>' +
-    '<tr><th scope="row"><label for="info-instructions-' + id + '">Zalecenia lekarza</label></th>' +
-    '<td><textarea id="info-instructions-' + id + '" data-info-field="instructions" maxlength="1000">' + escapeHtml(notes.instructions || '') + '</textarea></td></tr>' +
-    '<tr><th scope="row"><label for="info-questions-' + id + '">Obserwacje i pytania</label></th>' +
-    '<td><textarea id="info-questions-' + id + '" data-info-field="questions" maxlength="1000">' + escapeHtml(notes.questions || '') + '</textarea></td></tr></tbody></table>' +
+    '<h3>' + heading + '</h3><div class="info-fields">' +
+    '<label>Na co przyjmujesz lek<input data-info-field="purpose" maxlength="160" value="' + escapeHtml(med.purpose || '') + '"></label>' +
+    '<label>Data rozpoczęcia<input data-info-field="started" type="date" value="' + escapeHtml(notes.started || '') + '"></label>' +
+    '<label>Zalecenia lekarza<textarea data-info-field="instructions" maxlength="1000">' + escapeHtml(notes.instructions || '') + '</textarea></label>' +
+    '<label>Obserwacje i pytania<textarea data-info-field="questions" maxlength="1000">' + escapeHtml(notes.questions || '') + '</textarea></label></div>' +
+    '<div class="info-leaflet"><label>Ulotka / opis leku<textarea data-info-field="leaflet" maxlength="30000" placeholder="Wklej opis lub fragment ulotki leku">' +
+    escapeHtml(notes.leaflet || '') + '</textarea></label></div>' +
     '<div class="actions"><button type="button" class="primary" data-save-info="' + id + '">Zapisz informacje</button></div><p data-info-status role="status"></p></section>';
 }
 function renderMedicineTable({today = false, request = false} = {}) {
@@ -861,7 +857,7 @@ view.addEventListener('click', async event => {
     const panel = button.closest('[data-info-editor]');
     const value = field => panel.querySelector('[data-info-field="' + field + '"]').value.trim();
     const purpose = value('purpose');
-    const notes = {started:value('started'),instructions:value('instructions'),questions:value('questions')};
+    const notes = {started:value('started'),instructions:value('instructions'),questions:value('questions'),leaflet:value('leaflet')};
     const meds = state.meds.map(med => med.id === id ? {...med,purpose,notes} : med);
     save({...state,meds});
     render();
