@@ -198,6 +198,18 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .info-purchases table{min-width:0;margin-bottom:9px}
 .info-purchases .muted{margin:8px 0 0}
 .day-consumption{margin-top:5px;color:var(--muted);font-size:.875rem}
+.purchase-nav{display:flex;align-items:flex-end;gap:6px;flex-wrap:wrap;margin-bottom:8px}.purchase-nav label{font-size:.85rem}
+.purchase-single{max-width:330px}.purchase-year{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px}
+.purchase-month{padding:7px;background:white;border:1px solid var(--line);border-radius:8px}
+.purchase-month>strong{display:block;margin:0 0 4px;text-transform:capitalize}
+.purchase-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
+.purchase-grid>span{font-size:11px;color:var(--muted)}
+.purchase-grid .purchase-day{padding:3px 0;min-height:27px;font-size:12px;border-color:transparent;border-radius:4px}
+.purchase-year .purchase-grid .purchase-day{font-size:10px;min-height:24px}
+.purchase-grid .purchased{background:#e2edff;color:#173b9f;font-weight:800;border-color:#a1bbfd}
+.purchase-grid [aria-pressed=true]{outline:2px solid #4254c5;outline-offset:-2px}
+.purchase-grid [aria-current=date]{text-decoration:underline}
+.purchase-legend,.purchase-summary{font-size:.85rem}.purchase-legend{color:var(--muted)}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -519,14 +531,57 @@ function tabletStock(med) {
   return med.boxes > 0 ? (med.boxes * med.pack) + ' w pełnych opak.' : 'Do wpisania';
 }
 const openMedicineInfo = new Set();
+const purchaseCalendars = new Map();
+const monthLabel = new Intl.DateTimeFormat('pl-PL',{month:'long'});
+function purchaseCalendarState(id) {
+  if (!purchaseCalendars.has(id)) purchaseCalendars.set(id,{month:localDay().slice(0,7),day:'',yearView:false});
+  return purchaseCalendars.get(id);
+}
+function purchaseCalendar(med) {
+  const {month,day,yearView} = purchaseCalendarState(med.id);
+  const [year, selectedMonth] = month.split('-').map(Number);
+  const today = localDay();
+  const byDay = new Map();
+  for (const purchase of med.purchases || []) byDay.set(purchase.date,(byDay.get(purchase.date) || 0) + purchase.boxes);
+  const months = Array.from({length:12},(_,i) => new Date(year,i,1,12));
+  const monthGrid = first => {
+    const year = first.getFullYear(), monthIndex = first.getMonth();
+    const length = new Date(year,monthIndex+1,0,12).getDate();
+    let cells = '<span aria-hidden="true"></span>'.repeat((first.getDay()+6)%7);
+    for (let n=1;n<=length;n++) {
+      const current = new Date(year,monthIndex,n,12);
+      const date = localDay(current);
+      const boxes = byDay.get(date) || 0;
+      cells += '<button type="button" class="purchase-day' + (boxes ? ' purchased' : '') + '" data-purchase-day="' + date +
+        '" aria-label="' + calendarFormat.format(current) + (boxes ? ', opakowania: ' + boxes : '') +
+        '" aria-pressed="' + (date === day) + '"' + (date === today ? ' aria-current="date"' : '') +
+        (date > today ? ' disabled' : '') + '>' + n + '</button>';
+    }
+    return '<div class="purchase-month"><strong>' + monthLabel.format(first) + '</strong><div class="purchase-grid">' +
+      ['Pn','Wt','Śr','Cz','Pt','So','Nd'].map(label => '<span>' + label + '</span>').join('') + cells + '</div></div>';
+  };
+  const nav = '<div class="purchase-nav"><button type="button" data-purchase-step="-1" aria-label="Poprzedni ' + (yearView ? 'rok' : 'miesiąc') +
+    '"' + (year <= 1900 && (yearView || selectedMonth === 1) ? ' disabled' : '') + '>‹</button>' +
+    (yearView ? '<strong>' + year + '</strong>' :
+      '<label>Miesiąc<select data-purchase-month>' + months.map(first => {
+        const value = localDay(first).slice(0,7);
+        return '<option value="' + value + '"' + (month === value ? ' selected' : '') + '>' + calendarMonth.format(first) + '</option>';
+      }).join('') + '</select></label>') +
+    '<button type="button" data-purchase-step="1" aria-label="Następny ' + (yearView ? 'rok' : 'miesiąc') +
+    '"' + (year >= Number(today.slice(0,4)) && (yearView || selectedMonth === 12) ? ' disabled' : '') + '>›</button>' +
+    '<button type="button" data-purchase-year aria-pressed="' + yearView + '">' + (yearView ? 'Pokaż miesiąc' : 'Pokaż cały rok') + '</button></div>';
+  const details = day ? '<p class="purchase-summary" role="status"><strong>' + calendarFormat.format(new Date(day + 'T12:00:00')) + '</strong> · ' +
+    (byDay.has(day) ? 'Kupione opakowania: ' + byDay.get(day) : 'Brak wpisów o zakupie') + '</p>' : '';
+  return nav + '<div class="' + (yearView ? 'purchase-year' : 'purchase-single') + '">' +
+    (yearView ? months.map(monthGrid).join('') : monthGrid(months[selectedMonth-1])) + '</div>' +
+    '<p class="purchase-legend">Podświetlone dni oznaczają zakup.</p>' + details;
+}
 function detailsFields(med, id) {
   const notes = med.notes || {};
   const heading = 'Informacje o leku ' + escapeHtml(med.name);
-  const purchases = (med.purchases || []).slice().sort((a,b) => b.date.localeCompare(a.date)).map(item =>
-    '<tr><td>' + calendarFormat.format(new Date(item.date + 'T12:00:00')) + '</td><td>' + item.boxes + '</td></tr>').join('');
   const purchaseTable = '<section class="info-purchases"><h3>Zakupy leku</h3>' +
-    (purchases ? '<table aria-label="Historia zakupów"><thead><tr><th scope="col">Data zakupu</th><th scope="col">Opakowania</th></tr></thead><tbody>' + purchases + '</tbody></table>' : '') +
-    '<div class="info-fields"><label>Data zakupu<input data-info-field="purchaseDate" type="date" max="' + localDay() + '"></label>' +
+    '<div data-purchase-calendar>' + purchaseCalendar(med) + '</div>' +
+    '<div class="info-fields"><label>Data nowego zakupu<input data-info-field="purchaseDate" type="date" max="' + localDay() + '"></label>' +
     '<label>Kupione opakowania<input data-info-field="purchaseBoxes" type="number" min="1" max="10000" step="1"></label></div>' +
     '<p class="muted">Wpis zakupu zapisuje się w historii. Stan opakowań zmienisz przez „Edytuj”.</p></section>';
   return '<section class="info-editor" aria-label="' + heading + '" data-info-editor="' + id + '">' +
@@ -894,6 +949,16 @@ form.addEventListener('keydown', event => {
   void saveMedicine();
 });
 view.addEventListener('change', event => {
+  if (event.target.matches?.('[data-purchase-month]')) {
+    const panel = event.target.closest('[data-info-editor]');
+    const med = state.meds.find(item => item.id === panel.dataset.infoEditor);
+    if (!med) return;
+    purchaseCalendarState(med.id).month = event.target.value;
+    const calendar = panel.querySelector('[data-purchase-calendar]');
+    calendar.innerHTML = purchaseCalendar(med);
+    calendar.querySelector('[data-purchase-month]')?.focus();
+    return;
+  }
   if (event.target.id === 'period') { days = Number(event.target.value); render(); view.querySelector('#period').focus(); }
   if (event.target.id === 'clinic' && event.target.validity.valid) save({...state,clinic:event.target.value.trim()});
 });
@@ -909,6 +974,31 @@ view.addEventListener('submit', event => {
 view.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button) return;
+  if ('purchaseStep' in button.dataset || 'purchaseYear' in button.dataset || 'purchaseDay' in button.dataset) {
+    const panel = button.closest('[data-info-editor]');
+    const med = state.meds.find(item => item.id === panel.dataset.infoEditor);
+    if (!med) return;
+    const calendar = panel.querySelector('[data-purchase-calendar]');
+    const selection = purchaseCalendarState(med.id);
+    let focus = '[data-purchase-year]';
+    if ('purchaseDay' in button.dataset) {
+      selection.day = button.dataset.purchaseDay;
+      selection.month = selection.day.slice(0,7);
+      selection.yearView = false;
+      panel.querySelector('[data-info-field="purchaseDate"]').value = selection.day;
+      focus = '[data-purchase-day="' + selection.day + '"]';
+    } else if ('purchaseYear' in button.dataset) {
+      selection.yearView = !selection.yearView;
+    } else {
+      const step = Number(button.dataset.purchaseStep);
+      const [year,month] = selection.month.split('-').map(Number);
+      selection.month = localDay(new Date(year + (selection.yearView ? step : 0),month - 1 + (selection.yearView ? 0 : step),1,12)).slice(0,7);
+      focus = '[data-purchase-step="' + step + '"]';
+    }
+    calendar.innerHTML = purchaseCalendar(med);
+    calendar.querySelector(focus)?.focus();
+    return;
+  }
   if ('toggleInfo' in button.dataset) {
     const id = button.dataset.toggleInfo;
     const panel = document.getElementById(button.getAttribute('aria-controls'));
@@ -938,6 +1028,12 @@ view.addEventListener('click', async event => {
       if (med.id !== id) return med;
       return date ? {...med,purpose,notes,purchases:[...(med.purchases || []),{date,boxes}]} : {...med,purpose,notes};
     });
+    if (date) {
+      const selection = purchaseCalendarState(id);
+      selection.day = date;
+      selection.month = date.slice(0,7);
+      selection.yearView = false;
+    }
     save({...state,meds});
     render();
     const currentPanel = document.getElementById('med-info-' + id);
