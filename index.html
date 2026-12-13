@@ -267,15 +267,19 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .purchase-entry .purchase-record-actions{grid-column:auto}
 .purchase-entry [data-purchase-status]{flex-basis:100%;margin:0}
 @media(max-width:600px){.purchase-entry .purchase-existing{flex:1 1 100%;min-width:0}.purchase-entry .purchase-record{grid-template-columns:78px 1fr}.purchase-entry .purchase-record-actions{grid-column:1/-1}}
-.purchase-entry{align-items:flex-start;gap:12px 22px}
+.purchase-entry{align-items:flex-start;gap:12px 18px}
 .purchase-entry-header{align-self:start;gap:6px}
 .purchase-entry .purchase-existing,.purchase-entry .purchase-new{flex:0 1 auto;min-width:0}
 .purchase-entry h4,.purchase-entry h5{font-size:.94rem;line-height:1.35;margin:0 0 6px}
-.purchase-entry .purchase-record{grid-template-columns:78px 68px max-content;gap:8px;padding:6px 8px;align-items:end;justify-content:start}
-.purchase-entry .purchase-record label,.purchase-entry .purchase-new label,.purchase-entry .purchase-tablet-count small{font-size:.77rem;line-height:1.25}
+.purchase-entry .purchase-record,.purchase-entry .purchase-new-fields{display:grid;align-items:end;justify-content:start;gap:8px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:#f9faff}
+.purchase-entry .purchase-record{grid-template-columns:104px 62px max-content}
+.purchase-entry .purchase-new-fields{grid-template-columns:104px max-content}
+.purchase-entry .purchase-record label,.purchase-entry .purchase-new label,.purchase-entry .purchase-tablet-count small{font-size:.77rem;line-height:1.25;font-weight:650}
 .purchase-entry .purchase-tablet-count{align-self:end;gap:5px}
 .purchase-entry .purchase-tablet-count strong{display:flex;align-items:center;min-height:36px}
-@media(max-width:600px){.purchase-entry .purchase-existing{flex-basis:100%}.purchase-entry .purchase-record{grid-template-columns:78px 68px}.purchase-entry .purchase-record-actions{grid-column:1/-1}}
+.purchase-entry input{width:104px;max-width:100%;height:36px;padding:6px 8px}
+.purchase-entry .purchase-action{min-width:66px;height:36px;border-radius:8px;padding:0 9px;font-size:.81rem;font-weight:650}
+@media(max-width:600px){.purchase-entry .purchase-existing{flex-basis:100%}.purchase-entry .purchase-record{grid-template-columns:104px 62px}.purchase-entry .purchase-record-actions{grid-column:1/-1}}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -651,16 +655,16 @@ function purchaseCalendar(med) {
     const estimated = !purchase.tabletsPerBox;
     const tablets = purchase.boxes * (purchase.tabletsPerBox || med.pack);
     return '<div class="purchase-record" data-purchase-record="' + index + '">' +
-      '<label>Opakowania<input data-purchase-quantity type="number" inputmode="numeric" min="1" max="10000" step="1" value="' + purchase.boxes + '" required></label>' +
+      '<label>Liczba opakowań<input data-purchase-quantity type="number" inputmode="numeric" min="1" max="10000" step="1" value="' + purchase.boxes + '" required></label>' +
       '<span class="purchase-tablet-count"><small>Tabletki</small><strong>' + (estimated ? 'ok. ' : '') + tablets + '</strong></span>' +
-      '<div class="purchase-record-actions"><button type="button" data-edit-purchase>Zapisz zmianę</button><button type="button" class="purchase-remove" data-delete-purchase>Usuń zakup</button></div></div>';
+      '<div class="purchase-record-actions"><button type="button" class="primary purchase-action" data-edit-purchase aria-label="Zapisz zmianę zakupu">Zapisz</button><button type="button" class="purchase-action purchase-remove" data-delete-purchase>Usuń</button></div></div>';
   }).join('');
   const details = day ? '<section class="purchase-entry" aria-label="Zakupy w wybranym dniu">' +
     '<div class="purchase-entry-header"><h4>' + calendarFormat.format(new Date(day + 'T12:00:00')) + '</h4><span class="purchase-total">' +
     (byDay.has(day) ? purchaseLabel(byDay.get(day)) : 'Brak wpisów o zakupie') + '</span></div>' +
     (records ? '<div class="purchase-existing"><h5>Zapisane zakupy</h5><div class="purchase-records">' + records + '</div></div>' : '') +
     '<div class="purchase-new"><h5>Nowy zakup</h5><div class="purchase-new-fields"><label>Liczba opakowań<input data-new-purchase-quantity type="number" inputmode="numeric" min="1" max="10000" step="1" required></label>' +
-    '<button type="button" class="primary" data-save-purchase>Zapisz zakup</button></div></div><p data-purchase-status role="status"></p></section>' : '';
+    '<button type="button" class="primary purchase-action" data-save-purchase aria-label="Zapisz nowy zakup">Zapisz</button></div></div><p data-purchase-status role="status"></p></section>' : '';
   return nav + '<div class="purchase-year">' + months.map(monthGrid).join('') + '</div>' +
     '<p class="purchase-legend">Podświetlone dni oznaczają zakup.</p>' + details;
 }
