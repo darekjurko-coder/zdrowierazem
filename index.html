@@ -345,11 +345,12 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .lab-file{align-items:center;justify-content:space-between;padding:8px 11px;border-bottom:1px solid var(--line)}
 .lab-file-actions button{font-size:.82rem;padding:5px 8px}
 
-.facility-browser{padding:clamp(12px,2vw,24px)}
+main.facility-workspace{max-width:none;padding-inline:clamp(12px,1.8vw,32px)}
+.facility-browser{--facility-map-height:clamp(450px,calc(100dvh - 245px),1200px);padding:clamp(12px,2vw,24px)}
 .facility-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .facility-heading h2{margin-bottom:4px}.facility-heading p{margin:0}
-.facility-map-grid{display:grid;grid-template-columns:minmax(245px,300px) minmax(0,1fr);gap:14px}
-.facility-sidebar{display:flex;flex-direction:column;min-width:0;height:clamp(520px,72vh,820px);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.facility-map-grid{display:grid;grid-template-columns:clamp(238px,18vw,315px) minmax(0,1fr);gap:14px}
+.facility-sidebar{display:flex;flex-direction:column;min-width:0;height:var(--facility-map-height);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .facility-filters{display:grid;gap:9px;padding:13px;border-bottom:1px solid var(--line);background:#f7f9ff}
 .facility-filters label{font-size:.85rem}.facility-filters input,.facility-filters select{min-width:0}
 .facility-count-row{display:flex;gap:6px;align-items:center;justify-content:space-between;font-size:.81rem}
@@ -359,7 +360,7 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .facility-card.current{border-color:#8194e4;background:#f1f4ff}
 .facility-card p{margin:4px 0}.facility-result-title{border:0;background:transparent;text-align:left;padding:0;color:#253f9d;font-size:.9rem}
 .facility-result-details .actions{align-items:center;margin-top:8px}.facility-result-details button{font-size:.76rem;padding:5px 8px}
-.facility-map{width:100%;height:clamp(520px,72vh,820px);border:1px solid var(--line);border-radius:14px;background:#edf2f7;z-index:0}
+.facility-map{width:100%;height:var(--facility-map-height);border:1px solid var(--line);border-radius:14px;background:#edf2f7;z-index:0}
 .facility-source{font-size:.79rem;margin:10px 0 0}
 
 .facility-legend{display:flex;flex-wrap:wrap;gap:7px 14px;padding:8px 0 0}
@@ -1480,6 +1481,7 @@ function fitFacilityResults() {
   facilityLeaflet.fitBounds(facilityFilteredPoints.map(item => [item.lat,item.lon]),{maxZoom:15,padding:[30,30]});
 }
 function render() {
+  view.closest('main').classList.toggle('facility-workspace',page === 'facilities');
   if (page !== 'facilities' && facilityLeaflet) {
     facilityLeaflet.remove();
     facilityLeaflet = null;
