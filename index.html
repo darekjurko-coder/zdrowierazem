@@ -547,7 +547,7 @@ const key = 'moj-opiekun-zdrowia-v1';
 const kitTypes = {all:'Wszystkie',ointment:'Maści i kremy',tablets:'Tabletki i kapsułki',liquid:'Płyny i syropy',dressings:'Materiały opatrunkowe',other:'Inne'};
 let kitType = 'all';
 let kitEditId = '';
-const homeFields = [['upper','Ciśnienie górne','mmHg'],['lower','Ciśnienie dolne','mmHg'],['pulse','Puls','ud./min'],['glucose','Glukoza','mg/dl'],['weight','Masa ciała','kg'],['uric','Kwas moczowy','mg/dl']];
+const homeFields = [['upper','Ciśnienie górne','mmHg'],['lower','Ciśnienie dolne','mmHg'],['pulse','Puls','ud./min'],['glucose','Glukoza','mg/dl'],['weight','Masa ciała','kg'],['uric','Kwas moczowy','mg/dl'],['spo2','Saturacja','%']];
 let healthEdit = {};
 let state = {meds:[], taken:{}, clinic:'', homeKit:[], measurements:[], labResults:[]};
 try {
@@ -710,11 +710,11 @@ function healthFields(kind) {
 }
 function validHealthEntry(entry, kind) {
   if (!entry || typeof entry.id !== 'string' || !isPurchaseDate(entry.date)) return false;
-  const values = healthFields(kind).map(([key]) => entry[key]);
+  const values = healthFields(kind).map(([key]) => key === 'spo2' ? entry[key] ?? '' : entry[key]);
   if (!values.every(value => typeof value === 'string')) return false;
   return kind === 'labResults' ? Boolean(entry.name.trim() && entry.result.trim()) :
     values.every(value => value === '' || (/^\d+(?:\.\d+)?$/.test(value) && Number.isFinite(Number(value)) && Number(value) > 0)) &&
-    values.some(Boolean) && Boolean(entry.upper) === Boolean(entry.lower);
+    values.some(Boolean) && Boolean(entry.upper) === Boolean(entry.lower) && (!entry.spo2 || Number(entry.spo2) <= 100);
 }
 function validLabDocument(item) {
   return item && typeof item.id === 'string' && isPurchaseDate(item.date) && typeof item.title === 'string' &&
@@ -1238,15 +1238,115 @@ async function selectLabFile(file) {
 }
 let homeMeasurementsOpen = false;
 const measurementDevices = [
+  {id:'polar',name:'Polar H10',measure:'Puls',connection:'Bluetooth LE',app:'Polar Flow',direct:true,url:'https://www.polar.com/pl/sensors/h10-heart-rate-sensor'},
+  {id:'nonin',name:'Nonin 3230',measure:'Saturacja (SpO₂) i puls',connection:'Bluetooth LE',app:'NoninConnect',direct:true,url:'https://www.nonin.com/support/3230/'},
+
   {id:'omron',name:'OMRON M7 Intelli IT AFib',measure:'Ciśnienie górne i dolne oraz puls',connection:'Bluetooth',app:'OMRON connect',url:'https://www.omron-healthcare.pl/produkty/m7-intelli-it-afib'},
   {id:'withings',name:'Withings Body Smart',measure:'Masa ciała',connection:'Wi-Fi lub Bluetooth',app:'Withings',url:'https://support.withings.com/hc/en-us/articles/14106547989137-Body-Smart-No-data-is-synced-with-my-account-What-should-I-do'},
   {id:'fora',name:'FORA 6 Connect',measure:'Glukoza i kwas moczowy (osobne paski)',connection:'Bluetooth',app:'iFORA',url:'https://www.foracare.ch/fora-6-connect/'},
   {id:'contour',name:'CONTOUR PLUS ONE',measure:'Glukoza',connection:'Bluetooth',app:'CONTOUR DIABETES',url:'https://www.diabetes.ascensia.pl/produkty/contour-plus-one/'}
 ];
+const bluetoothProfiles = {
+  polar:{service:0x180d,characteristic:0x2a37,name:'Polar H10'},
+  nonin:{service:0x1822,characteristic:0x2a5e,name:'Nonin 3230'}
+};
+
+function decodeBluetoothMeasurement(profile,data) {
+  if (profile === 'polar') {
+    if (data.byteLength < 2) return null;
+    const flags = data.getUint8(0);
+    if ((flags & 4) && !(flags & 2)) return null;
+    const wide = Boolean(flags & 1);
+    if (wide && data.byteLength < 3) return null;
+    const pulse = wide ? data.getUint16(1,true) : data.getUint8(1);
+    return pulse > 0 ? {pulse:String(pulse)} : null;
+  }
+
+  if (data.byteLength < 5) return null;
+  function shortFloat(offset) {
+    const raw = data.getUint16(offset,true);
+    if (raw >= 0x07fe && raw <= 0x0802) return NaN;
+    const mantissa = (raw << 20) >> 20;
+    const exponent = (raw << 16) >> 28;
+    return Number((mantissa * 10 ** exponent).toFixed(4));
+  }
+  const flags = data.getUint8(0);
+  const optionalLength = (flags & 1 ? 7 : 0) + (flags & 2 ? 2 : 0) + (flags & 4 ? 3 : 0) + (flags & 8 ? 2 : 0);
+  if (data.byteLength < 5 + optionalLength) return null;
+  if ((flags & 2) && (data.getUint16(flags & 1 ? 12 : 5,true) & 0xfe60)) return null;
+  const spo2 = shortFloat(1);
+  const pulse = shortFloat(3);
+  if (!(spo2 > 0 && spo2 <= 100) || !(pulse > 0)) return null;
+  return {spo2:String(spo2),pulse:String(pulse)};
+}
+
+let bluetoothMeasurementActive = false;
+async function connectMeasurementDevice(profileId,button) {
+  const profile = bluetoothProfiles[profileId];
+  const feedback = view.querySelector('#bluetooth-measurement-status');
+  if (!profile || !feedback || bluetoothMeasurementActive) return;
+  if (!navigator.bluetooth) {
+    feedback.textContent = 'Ta przeglądarka nie obsługuje połączenia Bluetooth. Spróbuj w Chrome na Windows lub Androidzie.';
+    return;
+  }
+  bluetoothMeasurementActive = true;
+  button.disabled = true;
+  let device, characteristic, listener, disconnected, timeout;
+  try {
+    feedback.textContent = 'Włącz urządzenie i wybierz je z listy.';
+    device = await navigator.bluetooth.requestDevice({
+      filters:[{services:[profile.service]},{namePrefix:profileId === 'polar' ? 'Polar H10' : 'Nonin'}],
+      optionalServices:[profile.service]
+    });
+    const connection = await device.gatt.connect();
+    const service = await connection.getPrimaryService(profile.service);
+    characteristic = await service.getCharacteristic(profile.characteristic);
+    feedback.textContent = 'Połączono. Czekam na wynik pomiaru…';
+    const sample = new Promise((resolve,reject) => {
+      let validSamples = 0;
+      listener = event => {
+        const reading = decodeBluetoothMeasurement(profileId,event.target.value);
+        if (!reading) return;
+        validSamples++;
+        if (profileId !== 'polar' || validSamples >= 5) resolve(reading);
+      };
+      disconnected = () => reject(new Error('Urządzenie rozłączyło się przed pomiarem.'));
+      characteristic.addEventListener('characteristicvaluechanged',listener);
+      device.addEventListener('gattserverdisconnected',disconnected);
+      timeout = setTimeout(() => reject(new Error('Nie odebrano wyniku w ciągu minuty. Połącz urządzenie ponownie.')),60000);
+    });
+    const [measurement] = await Promise.all([sample,characteristic.startNotifications()]);
+    const entry = {id:crypto.randomUUID(),date:localDay(),
+      ...Object.fromEntries(homeFields.map(([key]) => [key,measurement[key] || '']))};
+    if (!validHealthEntry(entry,'measurements')) throw new Error('Urządzenie przesłało nieprawidłowy format wyniku.');
+    save({...state,measurements:[entry,...(state.measurements || [])]});
+    homeMeasurementsOpen = true;
+    if (feedback.isConnected) render();
+    const message = storageNotice.hidden ?
+      'Zapisano pomiar Bluetooth w „Pomiarach domowych”.' : 'Dodano pomiar. Pobierz kopię danych, aby zachować wynik.';
+    status.textContent = message;
+  } catch (error) {
+    if (feedback.isConnected) feedback.textContent =
+      error.name === 'NotFoundError' ? 'Nie wybrano urządzenia.' :
+      error.name === 'Error' ? error.message : 'Nie można pobrać wyniku. Sprawdź, czy sprzęt obsługuje wymagany profil i nie jest już połączony z inną aplikacją.';
+  } finally {
+    clearTimeout(timeout);
+    if (listener) characteristic.removeEventListener('characteristicvaluechanged',listener);
+    if (disconnected) device.removeEventListener('gattserverdisconnected',disconnected);
+    if (device?.gatt?.connected) device.gatt.disconnect();
+    bluetoothMeasurementActive = false;
+    button.disabled = false;
+  }
+}
+
 function equipmentSections() {
-  const links = measurementDevices.map(device => '<tr><th scope="row"><a href="' + device.url +
+  const links = measurementDevices.filter(device => !device.direct).map(device => '<tr><th scope="row"><a href="' + device.url +
     '" target="_blank" rel="noopener noreferrer">' + device.name + '</a></th><td>' + device.measure + '</td><td>' +
     device.connection + '</td><td>' + device.app + '</td></tr>').join('');
+  const direct = measurementDevices.filter(device => device.direct).map(device =>
+    '<tr><th scope="row"><a href="' + device.url + '" target="_blank" rel="noopener noreferrer">' + device.name +
+    '</a></th><td>' + device.measure + '</td><td>' + device.connection +
+    '</td><td><button type="button" data-bluetooth-measurement="' + device.id + '">Połącz i zapisz pomiar</button></td></tr>').join('');
   const choices = measurementDevices.map(device => '<label><input type="checkbox" name="device" value="' + device.id + '"> ' +
     device.name + '</label>').join('');
   return '<details><summary>Zamów sprzęt</summary><form id="equipment-order">' +
@@ -1260,10 +1360,13 @@ function equipmentSections() {
     '<div class="equipment-draft" hidden><label>Treść do skopiowania<textarea readonly></textarea></label>' +
     '<button type="button" data-copy-equipment>Kopiuj treść</button></div><p data-equipment-status role="status"></p></form></details>' +
     '<details><summary>Polecany sprzęt</summary>' +
-    '<p class="muted">Po pomiarze urządzenia mogą zapisać wynik w aplikacji producenta. Automatyczny import do Zdrowie Razem nie jest jeszcze połączony.</p>' +
+    '<p>Po połączeniu przez Bluetooth wynik automatycznie zapisze się w „Pomiarach domowych”. Zostaw stronę otwartą podczas pomiaru.</p>' +
+    '<div class="scroll"><table aria-label="Urządzenia do bezpośredniego zapisu"><thead><tr><th scope="col">Model</th><th scope="col">Co mierzy</th>' +
+    '<th scope="col">Łączność</th><th scope="col">Zapis w Zdrowie Razem</th></tr></thead><tbody>' + direct + '</tbody></table></div>' +
+    '<p id="bluetooth-measurement-status" role="status"></p><details><summary>Sprzęt zapisujący w aplikacji producenta</summary>' +
     '<div class="scroll"><table aria-label="Polecane urządzenia pomiarowe"><thead><tr><th scope="col">Model</th><th scope="col">Co mierzy</th>' +
     '<th scope="col">Łączność</th><th scope="col">Aplikacja producenta</th></tr></thead><tbody>' + links +
-    '</tbody></table></div></details>';
+    '</tbody></table></div></details></details>';
 }
 function healthSection(kind) {
   const lab = kind === 'labResults';
@@ -1277,7 +1380,7 @@ function healthSection(kind) {
   const headers = [['pressure','Ciśnienie','mmHg'],...homeFields.slice(2)];
   const rows = lab ? '' : records.slice().sort((a,b) => b.date.localeCompare(a.date)).map(item => {
     const cells = headers.map(([key]) => {
-      const value = key === 'pressure' ? (item.upper ? item.upper + ' / ' + item.lower : '') : item[key];
+      const value = key === 'pressure' ? (item.upper ? item.upper + ' / ' + item.lower : '') : item[key] ?? '';
       return '<td>' + escapeHtml(value.replaceAll('.',',') || '—') + '</td>';
     }).join('');
     return '<tr><th scope="row">' + calendarFormat.format(new Date(item.date + 'T12:00:00')) + '</th>' + cells +
@@ -2247,6 +2350,10 @@ view.addEventListener('submit', event => {
 view.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button) return;
+  if (button.dataset.bluetoothMeasurement) {
+    await connectMeasurementDevice(button.dataset.bluetoothMeasurement,button);
+    return;
+  }
   if ('savePurchase' in button.dataset || 'editPurchase' in button.dataset || 'deletePurchase' in button.dataset) {
     const panel = button.closest('[data-info-editor]');
     const calendar = button.closest('[data-purchase-calendar]');
