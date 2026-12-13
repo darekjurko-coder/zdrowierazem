@@ -352,6 +352,11 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .clinic-header{background:#edf1ff;color:#253673;border-radius:8px;padding:5px 9px;font-size:.78rem;line-height:1.35;max-width:320px;overflow-wrap:anywhere}
 .facility-custom{margin-top:10px}.facility-custom summary{cursor:pointer;font-weight:650}.facility-custom form{margin-top:8px}
 @media(max-width:850px){.facility-map-grid{grid-template-columns:1fr}.context-bar{flex-wrap:wrap}.account-actions{flex-wrap:wrap;flex:0 1 auto}}
+.health-panel>details>summary{cursor:pointer;color:#253673;font-size:1.04rem;font-weight:750}
+.health-panel>details[open]>summary{margin-bottom:10px}
+.equipment-choices{margin:0 0 10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;display:flex;flex-wrap:wrap;gap:8px 14px}
+.equipment-choices label{display:flex;align-items:center;gap:5px}.equipment-choices input{width:17px;height:17px}
+.equipment-draft{margin-top:10px}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -1138,6 +1143,35 @@ async function selectLabFile(file) {
     if (revision === labFileRevision && form.isConnected) feedback.textContent = 'Wybierz czytelne zdjęcie lub plik PDF do 2 MB.';
   }
 }
+let homeMeasurementsOpen = false;
+const measurementDevices = [
+  {id:'omron',name:'OMRON M7 Intelli IT AFib',measure:'Ciśnienie górne i dolne oraz puls',connection:'Bluetooth',app:'OMRON connect',url:'https://www.omron-healthcare.pl/produkty/m7-intelli-it-afib'},
+  {id:'withings',name:'Withings Body Smart',measure:'Masa ciała',connection:'Wi-Fi lub Bluetooth',app:'Withings',url:'https://support.withings.com/hc/en-us/articles/14106547989137-Body-Smart-No-data-is-synced-with-my-account-What-should-I-do'},
+  {id:'fora',name:'FORA 6 Connect',measure:'Glukoza i kwas moczowy (osobne paski)',connection:'Bluetooth',app:'iFORA',url:'https://www.foracare.ch/fora-6-connect/'},
+  {id:'contour',name:'CONTOUR PLUS ONE',measure:'Glukoza',connection:'Bluetooth',app:'CONTOUR DIABETES',url:'https://www.diabetes.ascensia.pl/produkty/contour-plus-one/'}
+];
+function equipmentPanels() {
+  const links = measurementDevices.map(device => '<tr><th scope="row"><a href="' + device.url +
+    '" target="_blank" rel="noopener noreferrer">' + device.name + '</a></th><td>' + device.measure + '</td><td>' +
+    device.connection + '</td><td>' + device.app + '</td></tr>').join('');
+  const choices = measurementDevices.map(device => '<label><input type="checkbox" name="device" value="' + device.id + '"> ' +
+    device.name + '</label>').join('');
+  return '<section class="panel health-panel"><details><summary>Zamów sprzęt</summary><form id="equipment-order">' +
+    '<p class="muted">Przygotuj listę sprzętu i adres dostawy do skopiowania dla sprzedawcy.</p><fieldset class="equipment-choices"><legend>Wybierz urządzenia</legend>' +
+    choices + '</fieldset><div class="health-fields"><label>Imię i nazwisko<input name="recipient" required maxlength="120" autocomplete="name"></label>' +
+    '<label>Ulica i numer<input name="street" required maxlength="160" autocomplete="street-address"></label>' +
+    '<label>Kod pocztowy<input name="postal" required maxlength="16" autocomplete="postal-code"></label>' +
+    '<label>Miejscowość<input name="city" required maxlength="100" autocomplete="address-level2"></label>' +
+    '<label>Telefon do dostawy<input name="phone" type="tel" maxlength="40" autocomplete="tel"></label></div>' +
+    '<div class="actions"><button type="button" class="primary" data-prepare-equipment>Przygotuj zamówienie</button></div>' +
+    '<div class="equipment-draft" hidden><label>Treść do skopiowania<textarea readonly></textarea></label>' +
+    '<button type="button" data-copy-equipment>Kopiuj treść</button></div><p data-equipment-status role="status"></p></form></details></section>' +
+    '<section class="panel health-panel"><details><summary>Polecany sprzęt</summary>' +
+    '<p class="muted">Po pomiarze urządzenia mogą zapisać wynik w aplikacji producenta. Automatyczny import do Zdrowie Razem nie jest jeszcze połączony.</p>' +
+    '<div class="scroll"><table aria-label="Polecane urządzenia pomiarowe"><thead><tr><th scope="col">Model</th><th scope="col">Co mierzy</th>' +
+    '<th scope="col">Łączność</th><th scope="col">Aplikacja producenta</th></tr></thead><tbody>' + links +
+    '</tbody></table></div></details></section>';
+}
 function healthSection(kind) {
   const lab = kind === 'labResults';
   const fields = healthFields(kind);
@@ -1171,11 +1205,11 @@ function healthSection(kind) {
       '<details class="lab-editor"' + (active ? ' open' : '') + '><summary>' + (active ? 'Edytuj wynik' : 'Dodaj wynik badania') +
       '</summary>' + editorForm + '</details><p id="lab-feedback" role="status"></p></section>';
   }
-  return '<section class="panel health-panel"><h3>' + title + '</h3>' + editorForm +
+  return '<section class="panel health-panel"><details id="home-measurements"' + (homeMeasurementsOpen || active ? ' open' : '') + '><summary>' + title + '</summary>' + editorForm +
     (rows ? '<div class="scroll"><table aria-label="' + title + '"><thead><tr><th scope="col">Data</th>' +
     headers.map(([,label,unit]) => '<th scope="col">' + label + (unit ? ' (' + unit + ')' : '') + '</th>').join('') +
     '<th scope="col">Działania</th></tr></thead><tbody>' + rows + '</tbody></table></div>' :
-    '<p class="muted">Brak zapisanych wpisów.</p>') + '</section>';
+    '<p class="muted">Brak zapisanych wpisów.</p>') + '</details></section>';
 }
 const facilityTypes = {hospital:'Szpital',clinic:'Przychodnia',diagnostics:'Punkt diagnostyczny'};
 const facilityTests = {poz:'Lekarz rodzinny / POZ',lab:'Badania krwi',xray:'RTG (rentgen)',usg:'USG',ct:'Tomografia komputerowa (TK)',mammography:'Mammografia',endoscopy:'Endoskopia',eeg:'EEG'};
@@ -1267,7 +1301,7 @@ function render() {
   } else if (page === 'facilities') {
     facilityMap();
   } else {
-    view.innerHTML = '<h2>Pomiary i opieka</h2>' + healthSection('measurements') + healthSection('labResults');
+    view.innerHTML = '<h2>Pomiary i opieka</h2>' + healthSection('measurements') + equipmentPanels() + healthSection('labResults');
   }
 }
 const scanStatus = document.querySelector('#scanStatus');
@@ -1493,6 +1527,7 @@ form.addEventListener('keydown', event => {
   void saveMedicine();
 });
 view.addEventListener('toggle', event => {
+  if (event.target.id === 'home-measurements') homeMeasurementsOpen = event.target.open;
   if (!event.target.matches?.('.info-purchases')) return;
   const panel = event.target.closest('[data-info-editor]');
   if (panel) purchaseCalendarState(panel.dataset.infoEditor).open = event.target.open;
@@ -1643,6 +1678,42 @@ view.addEventListener('click', async event => {
     setTimeout(() => URL.revokeObjectURL(url),60000);
     return;
   }
+  if ('prepareEquipment' in button.dataset) {
+    const form = button.closest('form');
+    if (!form.reportValidity()) return;
+    const data = new FormData(form);
+    const selected = measurementDevices.filter(device => data.getAll('device').includes(device.id));
+    const feedback = form.querySelector('[data-equipment-status]');
+    const draft = form.querySelector('.equipment-draft');
+    if (!selected.length) {
+      draft.hidden = true;
+      feedback.textContent = 'Zaznacz przynajmniej jedno urządzenie.';
+      return;
+    }
+    const value = key => String(data.get(key) || '').trim();
+    if (['recipient','street','postal','city'].some(key => !value(key))) {
+      feedback.textContent = 'Uzupełnij imię i nazwisko oraz adres dostawy.';
+      return;
+    }
+    draft.querySelector('textarea').value = [
+      'Dzień dobry,','proszę o ofertę i potwierdzenie dostępności sprzętu:',
+      ...selected.map(device => '– ' + device.name + ', 1 szt.'),'',
+      'Adres dostawy:',value('recipient'),value('street'),value('postal') + ' ' + value('city'),
+      ...(value('phone') ? ['Telefon: ' + value('phone')] : [])
+    ].join('\n');
+    draft.hidden = false;
+    feedback.textContent = 'Treść gotowa do skopiowania.';
+    return;
+  }
+  if ('copyEquipment' in button.dataset) {
+    const form = button.closest('form');
+    const text = form.querySelector('textarea');
+    text.select();
+    const feedback = form.querySelector('[data-equipment-status]');
+    try { await navigator.clipboard.writeText(text.value); feedback.textContent = 'Skopiowano treść.'; }
+    catch { feedback.textContent = 'Naciśnij Ctrl+C, aby skopiować zaznaczoną treść.'; }
+    return;
+  }
   if (button.dataset.healthEdit || button.dataset.healthCancel) {
     const kind = button.dataset.healthEdit || button.dataset.healthCancel;
     healthEdit[kind] = button.dataset.healthId || '';
@@ -1675,6 +1746,7 @@ view.addEventListener('click', async event => {
       }
       next = editingRecord ? records.map(item => item.id === entry.id ? entry : item) : [...records,entry];
     }
+    if (kind === 'measurements') homeMeasurementsOpen = true;
     save({...state,[kind]:next});
     delete healthEdit[kind];
     render();
