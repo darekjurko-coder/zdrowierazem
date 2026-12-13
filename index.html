@@ -397,6 +397,10 @@ main.facility-workspace{max-width:none;padding-inline:clamp(12px,1.8vw,32px)}
 @media(max-width:850px){.facility-map-grid{grid-template-columns:1fr}.context-bar{flex-wrap:wrap}.account-actions{flex-wrap:wrap;flex:0 1 auto}}
 .health-panel>details>summary{cursor:pointer;color:#253673;font-size:1.04rem;font-weight:750}
 .health-panel>details[open]>summary{margin-bottom:10px}
+.health-sections{padding-block:3px}
+.health-sections>details{padding-block:11px}
+.health-sections>details+details{border-top:1px solid var(--line)}
+.health-sections>details>summary{padding-block:4px}
 .equipment-choices{margin:0 0 10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;display:flex;flex-wrap:wrap;gap:8px 14px}
 .equipment-choices label{display:flex;align-items:center;gap:5px}.equipment-choices input{width:17px;height:17px}
 .equipment-draft{margin-top:10px}
@@ -1195,13 +1199,13 @@ const measurementDevices = [
   {id:'fora',name:'FORA 6 Connect',measure:'Glukoza i kwas moczowy (osobne paski)',connection:'Bluetooth',app:'iFORA',url:'https://www.foracare.ch/fora-6-connect/'},
   {id:'contour',name:'CONTOUR PLUS ONE',measure:'Glukoza',connection:'Bluetooth',app:'CONTOUR DIABETES',url:'https://www.diabetes.ascensia.pl/produkty/contour-plus-one/'}
 ];
-function equipmentPanels() {
+function equipmentSections() {
   const links = measurementDevices.map(device => '<tr><th scope="row"><a href="' + device.url +
     '" target="_blank" rel="noopener noreferrer">' + device.name + '</a></th><td>' + device.measure + '</td><td>' +
     device.connection + '</td><td>' + device.app + '</td></tr>').join('');
   const choices = measurementDevices.map(device => '<label><input type="checkbox" name="device" value="' + device.id + '"> ' +
     device.name + '</label>').join('');
-  return '<section class="panel health-panel"><details><summary>Zamów sprzęt</summary><form id="equipment-order">' +
+  return '<details><summary>Zamów sprzęt</summary><form id="equipment-order">' +
     '<p class="muted">Przygotuj listę sprzętu i adres dostawy do skopiowania dla sprzedawcy.</p><fieldset class="equipment-choices"><legend>Wybierz urządzenia</legend>' +
     choices + '</fieldset><div class="health-fields"><label>Imię i nazwisko<input name="recipient" required maxlength="120" autocomplete="name"></label>' +
     '<label>Ulica i numer<input name="street" required maxlength="160" autocomplete="street-address"></label>' +
@@ -1210,12 +1214,12 @@ function equipmentPanels() {
     '<label>Telefon do dostawy<input name="phone" type="tel" maxlength="40" autocomplete="tel"></label></div>' +
     '<div class="actions"><button type="button" class="primary" data-prepare-equipment>Przygotuj zamówienie</button></div>' +
     '<div class="equipment-draft" hidden><label>Treść do skopiowania<textarea readonly></textarea></label>' +
-    '<button type="button" data-copy-equipment>Kopiuj treść</button></div><p data-equipment-status role="status"></p></form></details></section>' +
-    '<section class="panel health-panel"><details><summary>Polecany sprzęt</summary>' +
+    '<button type="button" data-copy-equipment>Kopiuj treść</button></div><p data-equipment-status role="status"></p></form></details>' +
+    '<details><summary>Polecany sprzęt</summary>' +
     '<p class="muted">Po pomiarze urządzenia mogą zapisać wynik w aplikacji producenta. Automatyczny import do Zdrowie Razem nie jest jeszcze połączony.</p>' +
     '<div class="scroll"><table aria-label="Polecane urządzenia pomiarowe"><thead><tr><th scope="col">Model</th><th scope="col">Co mierzy</th>' +
     '<th scope="col">Łączność</th><th scope="col">Aplikacja producenta</th></tr></thead><tbody>' + links +
-    '</tbody></table></div></details></section>';
+    '</tbody></table></div></details>';
 }
 function healthSection(kind) {
   const lab = kind === 'labResults';
@@ -1250,11 +1254,11 @@ function healthSection(kind) {
       '<details class="lab-editor"' + (active ? ' open' : '') + '><summary>' + (active ? 'Edytuj wynik' : 'Dodaj wynik badania') +
       '</summary>' + editorForm + '</details><p id="lab-feedback" role="status"></p></section>';
   }
-  return '<section class="panel health-panel"><details id="home-measurements"' + (homeMeasurementsOpen || active ? ' open' : '') + '><summary>' + title + '</summary>' + editorForm +
+  return '<details id="home-measurements"' + (homeMeasurementsOpen || active ? ' open' : '') + '><summary>' + title + '</summary>' + editorForm +
     (rows ? '<div class="scroll"><table aria-label="' + title + '"><thead><tr><th scope="col">Data</th>' +
     headers.map(([,label,unit]) => '<th scope="col">' + label + (unit ? ' (' + unit + ')' : '') + '</th>').join('') +
     '<th scope="col">Działania</th></tr></thead><tbody>' + rows + '</tbody></table></div>' :
-    '<p class="muted">Brak zapisanych wpisów.</p>') + '</details></section>';
+    '<p class="muted">Brak zapisanych wpisów.</p>') + '</details>';
 }
 const facilities = [
   {id:'wrzesin',name:'Szpital na Wrzesinie',address:'al. Armii Krajowej 2/4, 05-800 Pruszków',types:['hospital','diagnostics'],tests:['lab','xray','usg','ct','mammography','endoscopy','eeg'],email:'sekretariat@szpitalnawrzesinie.pl',phones:['22 755 36 00','572 664 504'],source:'https://szpitalnawrzesinie.pl/kontakt'},
@@ -1614,7 +1618,8 @@ function render() {
   } else if (page === 'facilities') {
     facilityMap();
   } else {
-    view.innerHTML = '<h2>Pomiary i opieka</h2>' + healthSection('measurements') + equipmentPanels() + healthSection('labResults');
+    view.innerHTML = '<h2>Pomiary i opieka</h2><section class="panel health-panel health-sections" aria-label="Pomiary domowe i sprzęt">' +
+      healthSection('measurements') + equipmentSections() + '</section>' + healthSection('labResults');
   }
 }
 const scanStatus = document.querySelector('#scanStatus');
