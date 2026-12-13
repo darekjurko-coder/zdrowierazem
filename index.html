@@ -219,6 +219,10 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 @media(max-width:1100px){.purchase-year{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){.purchase-year{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:400px){.purchase-year{grid-template-columns:1fr}}
+.info-disclosure{margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:11px;background:#fff}
+.info-disclosure summary{cursor:pointer;font-size:1.04rem;font-weight:750;color:#253673}
+.info-disclosure[open] summary{margin-bottom:10px}
+.info-disclosure .sr{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -598,13 +602,13 @@ function detailsFields(med, id) {
     '<div data-purchase-calendar>' + purchaseCalendar(med) + '</div>' +
     '<p class="muted">Zapis zakupu uzupełnia historię. Stan opakowań zmienisz przez „Edytuj”.</p></details>';
   return '<section class="info-editor" aria-label="' + heading + '" data-info-editor="' + id + '">' +
-    '<h3>' + heading + '</h3><div class="info-fields">' +
+    '<details class="info-disclosure" data-note-section="general"><summary>' + heading + '</summary><div class="info-fields">' +
     '<label>Na co przyjmujesz lek<input data-info-field="purpose" maxlength="160" value="' + escapeHtml(med.purpose || '') + '"></label>' +
     '<label>Data rozpoczęcia<input data-info-field="started" type="date" value="' + escapeHtml(notes.started || '') + '"></label>' +
     '<label>Zalecenia lekarza<textarea data-info-field="instructions" maxlength="1000">' + escapeHtml(notes.instructions || '') + '</textarea></label>' +
-    '<label>Obserwacje i pytania<textarea data-info-field="questions" maxlength="1000">' + escapeHtml(notes.questions || '') + '</textarea></label></div>' + purchaseTable +
-    '<div class="info-leaflet"><label>Ulotka / opis leku<textarea data-info-field="leaflet" maxlength="30000" placeholder="Wklej opis lub fragment ulotki leku">' +
-    escapeHtml(notes.leaflet || '') + '</textarea></label></div>' +
+    '<label>Obserwacje i pytania<textarea data-info-field="questions" maxlength="1000">' + escapeHtml(notes.questions || '') + '</textarea></label></div></details>' + purchaseTable +
+    '<details class="info-leaflet info-disclosure" data-note-section="leaflet"><summary>Ulotka / opis leku</summary><label><span class="sr">Tekst ulotki lub opis leku</span><textarea data-info-field="leaflet" maxlength="30000" placeholder="Wklej opis lub fragment ulotki leku">' +
+    escapeHtml(notes.leaflet || '') + '</textarea></label></details>' +
     '<div class="actions"><button type="button" class="primary" data-save-info="' + id + '">Zapisz informacje</button></div><p data-info-status role="status"></p></section>';
 }
 function renderMedicineTable({today = false, request = false} = {}) {
@@ -1045,6 +1049,9 @@ view.addEventListener('click', async event => {
     save({...state,meds});
     render();
     const currentPanel = document.getElementById('med-info-' + id);
+    for (const section of panel.querySelectorAll('[data-note-section][open]')) {
+      currentPanel.querySelector('[data-note-section="' + section.dataset.noteSection + '"]').open = true;
+    }
     currentPanel.querySelector('[data-info-status]').textContent = storageNotice.hidden ?
       'Zapisano informacje.' : 'Zaktualizowano informacje. Pobierz kopię, aby zachować zmiany.';
     currentPanel.querySelector('[data-save-info]').focus();
