@@ -1016,8 +1016,8 @@ view.addEventListener('click', async event => {
     const value = field => panel.querySelector('[data-info-field="' + field + '"]').value.trim();
     const purpose = value('purpose');
     const notes = {started:value('started'),instructions:value('instructions'),questions:value('questions'),leaflet:value('leaflet')};
-    const date = value('purchaseDate');
     const boxesText = value('purchaseBoxes');
+    const date = boxesText ? value('purchaseDate') : '';
     const boxes = Number(boxesText);
     if ((date || boxesText) && (!isPurchaseDate(date) || date > localDay() ||
         !Number.isSafeInteger(boxes) || boxes < 1 || boxes > 10000)) {
