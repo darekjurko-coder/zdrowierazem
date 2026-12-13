@@ -382,6 +382,12 @@ function validBackup(data) {
         (['started','instructions','questions'].some(field => typeof med.notes[field] !== 'string') || (med.notes.leaflet !== undefined && typeof med.notes.leaflet !== 'string')))) return false;
     ids.add(med.id);
   }
+  if (data.deductions !== undefined && (!data.deductions || typeof data.deductions !== 'object' ||
+      Array.isArray(data.deductions) || !Object.entries(data.deductions).every(([day,entries]) =>
+        /^\d{4}-\d{2}-\d{2}$/.test(day) && Array.isArray(entries) && entries.every(item =>
+          item && typeof item.name === 'string' && typeof item.id === 'string' &&
+          Number.isSafeInteger(item.amount) && item.amount > 0 && Number.isSafeInteger(item.before) &&
+          Number.isSafeInteger(item.after) && item.after >= 0 && item.before - item.after === item.amount)))) return false;
   return Object.values(data.taken).every(day => day && typeof day === 'object' && !Array.isArray(day) &&
     Object.values(day).every(times => Array.isArray(times) && times.every(time => typeof time === 'string')));
 }
@@ -424,8 +430,8 @@ function restoreBackup(text) {
     return;
   }
   if (!confirm('Wczytać kopię i zastąpić dane otwarte w aplikacji?')) return;
-  const {meds,taken,clinic} = backup.data;
-  save({meds,taken,clinic});
+  const {meds,taken,clinic,deductions = {}} = backup.data;
+  save({meds,taken,clinic,deductions});
   page = 'meds';
   requestMedId = '';
   render();
@@ -601,22 +607,29 @@ function reconcileStock(today) {
   const dayNumber = day => /^\d{4}-\d{2}-\d{2}$/.test(day || '') ?
     Date.parse(day + 'T00:00:00Z') / msPerDay : NaN;
   let changed = false;
+  const deductions = {...state.deductions};
   const meds = state.meds.map(med => {
     if (med.draft || !(med.dose > 0) || !med.times.length) return med;
     const start = med.stockThrough || med.stockDate || today;
     const elapsed = dayNumber(today) - dayNumber(start);
     if (!Number.isFinite(elapsed) || elapsed < 0 || med.stockThrough === today) return med;
-    let confirmed = 0;
-    for (const [date, byMedicine] of Object.entries(state.taken)) {
-      if (date >= start && date < today) confirmed += byMedicine[med.id]?.length || 0;
+    const stockBefore = total(med);
+    let remaining = stockBefore;
+    for (let offset = 0; offset < elapsed && remaining > 0; offset++) {
+      const date = new Date((dayNumber(start) + offset) * msPerDay).toISOString().slice(0,10);
+      const confirmed = state.taken[date]?.[med.id]?.length || 0;
+      const usedToday = Math.min(remaining,Math.max(0,med.times.length - confirmed) * med.dose);
+      if (!usedToday) continue;
+      const entry = {id:med.id,name:med.name,amount:usedToday,before:remaining,after:remaining-usedToday};
+      deductions[date] = [...(deductions[date] || []),entry];
+      remaining -= usedToday;
     }
-    const planned = Math.max(0,elapsed * med.times.length - confirmed) * med.dose;
-    const used = Math.min(total(med),planned);
+    const used = stockBefore - remaining;
     const opened = Math.max(0,Math.ceil((used - med.loose) / med.pack));
     changed = true;
     return {...med,stockThrough:today,boxes:med.boxes-opened,loose:med.loose+opened*med.pack-used};
   });
-  if (changed) save({...state,meds});
+  if (changed) save({...state,meds,deductions});
 }
 function renderCalendar() {
   const today = localDay();
@@ -627,23 +640,30 @@ function renderCalendar() {
   const cells = Array.from({length},(_,index) => {
     const date = localDay(new Date(day.getFullYear(),day.getMonth(),index+1,12));
     const count = Object.values(state.taken[date] || {}).flat().length;
+    const deducted = (state.deductions?.[date] || []).length;
     return '<button type="button" class="calendar-day" data-calendar-date="' + date + '" aria-pressed="' +
       (date === calendarDate) + '"' + (date === today ? ' aria-current="date"' : '') + ' aria-label="' +
-      calendarFormat.format(new Date(date + 'T12:00:00')) + (count ? ', zapisane dawki: ' + count : '') +
-      '">' + (index+1) + (count ? '<small>' + count + ' ✓</small>' : '') + '</button>';
+      calendarFormat.format(new Date(date + 'T12:00:00')) + (count ? ', potwierdzone dawki: ' + count : '') + (deducted ? ', leki odjęte z zapasu: ' + deducted : '') +
+      '">' + (index+1) + (deducted ? '<small>− ' + deducted + '</small>' : '') + (count ? '<small>' + count + ' ✓</small>' : '') + '</button>';
   }).join('');
   const entries = Object.entries(state.taken[calendarDate] || {}).flatMap(([id,times]) => {
     const med = state.meds.find(item => item.id === id);
     return times.map(time => ({time,name:med?.name || 'Lek usunięty z listy'}));
   }).sort((a,b) => a.time.localeCompare(b.time));
+  const deductions = state.deductions?.[calendarDate] || [];
+  const deductedList = deductions.length ? '<ul>' + deductions.map(item =>
+    '<li><strong>' + escapeHtml(item.name) + '</strong> — odjęto ' + item.amount + ' tabl. · zapas: ' + item.before + ' → ' + item.after + ' tabl.</li>'
+  ).join('') + '</ul>' : '<p class="muted">Brak zapisanych odjęć dla tego dnia.</p>';
   view.innerHTML = '<section class="panel"><div class="top calendar-toolbar"><h2>Kalendarz leków</h2><button data-calendar-today>Dzisiaj</button></div>' +
     '<div class="top calendar-toolbar"><button data-calendar-step="-1" aria-label="Poprzedni miesiąc">‹</button><strong>' +
     calendarMonth.format(day) + '</strong><button data-calendar-step="1" aria-label="Następny miesiąc">›</button></div>' +
     '<div class="calendar-grid">' + ['Pn','Wt','Śr','Cz','Pt','So','Nd'].map(label => '<span>' + label + '</span>').join('') +
     '<span aria-hidden="true"></span>'.repeat(blanks) + cells + '</div></section>' +
-    '<section class="panel"><h3>Przyjęte leki · ' + calendarFormat.format(day) + '</h3>' +
+    '<section class="panel"><h3>Odjęto z zapasu · ' + calendarFormat.format(day) + '</h3>' +
+    '<p class="muted">Automatyczne rozliczenie według planu dawkowania.</p>' + deductedList +
+    (entries.length ? '<h3>Wcześniejsze ręczne potwierdzenia</h3>' : '') +
     (entries.length ? '<ul>' + entries.map(item => '<li>' + escapeHtml(item.time) + ' · ' + escapeHtml(item.name) + '</li>').join('') + '</ul>' :
-      '<p class="muted">Brak ręcznych potwierdzeń w tym dniu. Zapas jest szacowany według planu.</p>') +
+      '') +
     '<button data-calendar-log>Przejdź do dzisiejszego planu</button></section>';
 }
 function render() {
