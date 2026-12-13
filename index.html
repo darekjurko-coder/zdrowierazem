@@ -280,6 +280,7 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .purchase-entry input{width:104px;max-width:100%;height:36px;padding:6px 8px}
 .purchase-entry .purchase-action{min-width:66px;height:36px;border-radius:8px;padding:0 9px;font-size:.81rem;font-weight:650}
 @media(max-width:600px){.purchase-entry .purchase-existing{flex-basis:100%}.purchase-entry .purchase-record{grid-template-columns:104px 62px}.purchase-entry .purchase-record-actions{grid-column:1/-1}}
+.count-history .count-actions{text-align:right;white-space:nowrap}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -671,14 +672,14 @@ function purchaseCalendar(med) {
 function stockCountFields(med, id) {
   const entries = (med.stockCounts || []).slice().sort((a,b) => b.date.localeCompare(a.date));
   const history = entries.map(item => '<tr><th scope="row">' + calendarFormat.format(new Date(item.date + 'T12:00:00')) +
-    '</th><td>' + item.boxes + '</td><td>' + item.loose + '</td><td>' + (item.boxes * item.pack + item.loose) + '</td></tr>').join('');
+    '</th><td>' + item.boxes + '</td><td>' + item.loose + '</td><td>' + (item.boxes * item.pack + item.loose) + '</td><td class="count-actions"><button type="button" class="purchase-remove" data-delete-count="' + id + '" data-count-date="' + item.date + '">Usuń</button></td></tr>').join('');
   return '<details class="info-disclosure" data-note-section="stock"><summary>Inwentaryzacja zapasu</summary>' +
     '<p class="muted">Wpisz stan policzony w dniu wizyty. Puste pole liczby oznacza 0, jeśli uzupełnisz drugie. Najnowszy pomiar zastępuje szacowany zapas. Dawki będą odejmowane od następnego dnia po pomiarze.</p>' +
     '<div class="stock-count-row"><label>Data pomiaru<input data-count-field="date" type="date" value="' + localDay() + '" max="' + localDay() + '"></label>' +
     '<label>Pełne opakowania<input data-count-field="boxes" type="number" min="0" max="10000" step="1" inputmode="numeric" placeholder="0"></label>' +
     '<label>Luźne tabletki<input data-count-field="loose" type="number" min="0" max="10000" step="1" inputmode="numeric" placeholder="0"></label>' +
     '<button type="button" class="primary" data-save-count="' + id + '">Zapisz stan</button></div><p data-count-status role="status"></p>' +
-    (history ? '<div class="scroll"><table class="count-history" aria-label="Historia pomiarów zapasu"><thead><tr><th scope="col">Data pomiaru</th><th scope="col">Pełne opakowania</th><th scope="col">Luźne tabletki</th><th scope="col">Razem tabletek</th></tr></thead><tbody>' +
+    (history ? '<div class="scroll"><table class="count-history" aria-label="Historia pomiarów zapasu"><thead><tr><th scope="col">Data pomiaru</th><th scope="col">Pełne opakowania</th><th scope="col">Luźne tabletki</th><th scope="col">Razem tabletek</th><th scope="col" class="count-actions">Działania</th></tr></thead><tbody>' +
     history + '</tbody></table></div>' : '') + '</details>';
 }
 function setStockCount(snapshot, med, count) {
@@ -1159,6 +1160,35 @@ view.addEventListener('click', async event => {
     else openMedicineInfo.delete(id);
     button.setAttribute('aria-expanded', String(expanded));
     button.textContent = expanded ? '▴ Zwiń informacje' : '▾ Więcej informacji';
+    return;
+  }
+  if ('deleteCount' in button.dataset) {
+    const med = state.meds.find(item => item.id === button.dataset.deleteCount);
+    const date = button.dataset.countDate;
+    if (!med || !med.stockCounts?.some(item => item.date === date)) return;
+    if (!confirm('Usunąć pomiar zapasu z dnia ' + date + '?')) return;
+    const stockCounts = med.stockCounts.filter(item => item.date !== date);
+    const previous = stockCounts.slice().sort((a,b) => b.date.localeCompare(a.date))[0];
+    const isCurrent = med.stockDate === date;
+    let next;
+    let message = 'Usunięto pomiar z historii.';
+    if (isCurrent && previous) {
+      const tablets = previous.boxes * previous.pack + previous.loose;
+      const normalized = {...previous,boxes:Math.floor(tablets / med.pack),loose:tablets % med.pack};
+      next = setStockCount(state,{...med,stockDate:previous.date,stockCounts},normalized).next;
+      next.meds = next.meds.map(item => item.id === med.id ? {...item,stockCounts} : item);
+      message = 'Usunięto pomiar i przeliczono zapas od poprzedniego pomiaru.';
+    } else {
+      next = {...state,meds:state.meds.map(item => item.id === med.id ? {...item,stockCounts} : item)};
+      if (isCurrent) message = 'Usunięto pomiar z historii. Wpisz poprawny stan, aby skorygować bieżący zapas.';
+    }
+    save(next);
+    render();
+    const stockPanel = document.getElementById('med-info-' + med.id).querySelector('[data-note-section="stock"]');
+    stockPanel.open = true;
+    stockPanel.querySelector('[data-count-status]').textContent = message +
+      (storageNotice.hidden ? '' : ' Pobierz kopię, aby zachować zmianę.');
+    stockPanel.querySelector('[data-save-count]').focus();
     return;
   }
   if ('saveCount' in button.dataset) {
