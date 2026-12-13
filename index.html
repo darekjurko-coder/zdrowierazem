@@ -227,6 +227,9 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .purchase-record{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff}
 .purchase-record .muted{align-self:center}
 .purchase-remove{color:#9e2940}
+.layout-date-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto}
+.layout-today{background:#edf1fd;color:#344067;border-radius:9px;padding:8px 11px;font-size:.88rem;font-weight:650}
+@media(max-width:590px){.layout-date-actions{margin-left:0;justify-content:flex-start}}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -339,6 +342,8 @@ let touchStart = null;
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 const localDay = (date = new Date()) => date.toLocaleDateString('sv-SE');
 const calendarFormat = new Intl.DateTimeFormat('pl-PL',{dateStyle:'long'});
+const fullDayFormat = new Intl.DateTimeFormat('pl-PL',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+let renderedDay = '';
 const calendarMonth = new Intl.DateTimeFormat('pl-PL',{month:'long',year:'numeric'});
 const strength = med => escapeHtml(typeof med.mg === 'number' ? med.mg + ' mg' : med.mg);
 function schedule(med) {
@@ -628,7 +633,7 @@ function detailsFields(med, id) {
 function renderMedicineTable({today = false, request = false} = {}) {
   const title = request ? 'Prośba o receptę' : today ? 'Dzisiaj · plan leków' : 'Moje leki';
   const todayKey = localDay();
-  const date = today ? new Intl.DateTimeFormat('pl-PL',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date()) : calendarFormat.format(new Date());
+  const date = today ? fullDayFormat.format(new Date()) : calendarFormat.format(new Date());
   const month = calendarMonth.format(new Date());
   const monthly = new Map();
   if (today) {
@@ -644,7 +649,8 @@ function renderMedicineTable({today = false, request = false} = {}) {
   const layoutTools = request ? '' : '<div class="layout-tools"><div class="layout-switch" role="group" aria-label="Widok leków">' +
     [['list','Lista'],['small','Małe kafelki'],['large','Duże kafelki']].map(([value,label]) =>
       '<button data-layout="' + value + '" aria-pressed="' + (layout === value) + '">' + label + '</button>').join('') +
-    '</div><a class="button" href="#moje-leki" target="_blank" rel="noopener">Otwórz w nowej karcie ↗</a></div>';
+    '</div><div class="layout-date-actions"><time datetime="' + todayKey + '" class="layout-today">' + fullDayFormat.format(new Date()) +
+    '</time><a class="button" href="#moje-leki" target="_blank" rel="noopener">Otwórz w nowej karcie ↗</a></div></div>';
   const rows = meds.map(med => {
     const id = escapeHtml(med.id);
     const knownNeed = med.id === 'lek-5' && med.dose > 0;
@@ -736,7 +742,8 @@ function reconcileStock(today) {
   if (changed) save({...state,meds,deductions});
 }
 function render() {
-  reconcileStock(localDay());
+  renderedDay = localDay();
+  reconcileStock(renderedDay);
   document.querySelectorAll('nav button').forEach(button => {
     const active = button.dataset.view === page;
     button.setAttribute('aria-current', active ? 'page' : 'false');
@@ -1136,6 +1143,16 @@ view.addEventListener('click', async event => {
   }
 
 });
+function refreshDay() {
+  if (document.hidden || editor.open || renderedDay === localDay()) return;
+  if (view.contains(document.activeElement) && document.activeElement.matches('input, textarea, select')) return;
+  render();
+}
+window.addEventListener('focus', refreshDay);
+document.addEventListener('visibilitychange', refreshDay);
+editor.addEventListener('close', refreshDay);
+setInterval(refreshDay, 60000);
+
 render();
 </script>
 </html>
