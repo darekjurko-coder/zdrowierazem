@@ -191,7 +191,9 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .entry-brand span{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:#424fd3;color:#fff;font-size:26px}
 .entry-card p{color:#4f5c79}.entry-card button{width:100%;margin-top:10px;min-height:47px}
 .entry-card .entry-note{font-size:.875rem;margin:10px 0 0}
-.entry-back{margin-top:16px}
+.account-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto;flex:none}
+.entry-back{padding:7px 12px;white-space:nowrap}
+@media(max-width:590px){.context-bar{flex-wrap:wrap}.entry-back{padding:7px 9px}}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -215,10 +217,10 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 <button data-view="request"><span aria-hidden="true">✉</span>Prośba o receptę</button>
 <button data-view="more"><span aria-hidden="true">♡</span>Pomiary i opieka</button>
 </nav>
-<button id="entry-back" class="entry-back" type="button">Wyloguj się</button>
+
 </aside>
 <div class="workspace">
-<div class="context-bar"><span>Zdrowie Razem <span aria-hidden="true">/</span> <strong id="activeSection">Naszykuj lekarstwa</strong></span><span class="local-status">Dane na tym urządzeniu</span></div>
+<div class="context-bar"><span>Zdrowie Razem <span aria-hidden="true">/</span> <strong id="activeSection">Naszykuj lekarstwa</strong></span><div class="account-actions"><span class="local-status" id="active-account">Gość</span><button id="entry-back" class="entry-back" type="button">Wyloguj się</button></div></div>
 <main id="main" tabindex="-1">
 <section id="view"></section><p id="status" role="status"></p>
 <p id="storageNotice" class="notice" role="status" hidden></p>
