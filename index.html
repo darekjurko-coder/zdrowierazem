@@ -454,8 +454,8 @@ main.facility-workspace{max-width:none;padding-inline:clamp(12px,1.8vw,32px)}
 <div class="entry-brand"><span aria-hidden="true">+</span>Zdrowie Razem</div>
 <h1 id="entry-title" tabindex="-1">Zaloguj się</h1>
 <p>Otwórz swój plan leków i sprawdź domowy zapas.</p>
-<button type="button" disabled aria-describedby="google-status">Zaloguj się przez Google</button>
-<p id="google-status" class="entry-note">Logowanie Google czeka na konfigurację.</p>
+<div id="google-signin" aria-describedby="google-status"></div>
+<p id="google-status" class="entry-note" role="status">Łączę z Google…</p>
 <button id="enter-guest" type="button" class="primary">Wejdź bez konta</button>
 <p class="entry-note">W trybie bez konta dane zapisują się w tej przeglądarce.</p>
 </div>
@@ -477,7 +477,7 @@ main.facility-workspace{max-width:none;padding-inline:clamp(12px,1.8vw,32px)}
 
 </aside>
 <div class="workspace">
-<div class="context-bar"><span>Zdrowie Razem <span aria-hidden="true">/</span> <strong id="activeSection">Naszykuj lekarstwa</strong></span><div class="account-actions"><div id="clinic-header" class="clinic-header" hidden></div><span class="local-status" id="active-account">Gość</span><button id="entry-back" class="entry-back" type="button">Wyloguj się</button></div></div>
+<div class="context-bar"><span>Zdrowie Razem <span aria-hidden="true">/</span> <strong id="activeSection">Naszykuj lekarstwa</strong></span><div class="account-actions"><div id="clinic-header" class="clinic-header" hidden></div><button type="button" id="copy-guest-data" hidden>Przenieś dane gościa</button><span class="local-status" id="active-account">Gość</span><button id="entry-back" class="entry-back" type="button">Wyloguj się</button></div></div>
 <main id="main" tabindex="-1">
 <section id="view"></section><p id="status" role="status"></p>
 <p id="storageNotice" class="notice" role="status" hidden></p>
@@ -556,6 +556,7 @@ main.facility-workspace{max-width:none;padding-inline:clamp(12px,1.8vw,32px)}
 const entryScreen = document.querySelector('#entry-screen');
 const appShell = document.querySelector('#app-shell');
 const guestKey = 'zdrowierazem-guest-session';
+let signedInGoogle = false;
 function showApp(open, moveFocus = true) {
   entryScreen.hidden = open;
   appShell.hidden = !open;
@@ -567,13 +568,20 @@ document.querySelector('#enter-guest').addEventListener('click', () => {
   render();
   showApp(true);
 });
-document.querySelector('#entry-back').addEventListener('click', () => {
-  try { sessionStorage.removeItem(guestKey); } catch {}
-  showApp(false);
+document.querySelector('#entry-back').addEventListener('click', async () => {
+  try {
+    if (signedInGoogle) await googleSessionRequest({operation:'logout'});
+    try { sessionStorage.removeItem(guestKey); } catch {}
+    showApp(false);
+    if (signedInGoogle) location.reload();
+  } catch {
+    status.textContent = 'Nie udało się wylogować. Spróbuj ponownie.';
+  }
 });
 try { showApp(sessionStorage.getItem(guestKey) === 'yes',false); } catch {}
 
-const key = 'moj-opiekun-zdrowia-v1';
+const guestStorageKey = 'moj-opiekun-zdrowia-v1';
+let key = guestStorageKey;
 const kitTypes = {all:'Wszystkie',ointment:'Maści i kremy',tablets:'Tabletki i kapsułki',liquid:'Płyny i syropy',dressings:'Materiały opatrunkowe',other:'Inne'};
 let kitType = 'all';
 let kitEditId = '';
@@ -3053,6 +3061,91 @@ document.addEventListener('visibilitychange', refreshDay);
 editor.addEventListener('close', refreshDay);
 setInterval(refreshDay, 60000);
 
+async function googleSessionRequest(payload) {
+  const response = await fetch('./google-auth.php',payload ? {
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)
+  } : {cache:'no-store'});
+  if (!response.ok) throw new Error(String(response.status));
+  return response.json();
+}
+
+function loadLocalHealthData(storageKey) {
+  try {
+    const data = JSON.parse(localStorage.getItem(storageKey));
+    if (validBackup(data)) return data;
+  } catch {}
+  return null;
+}
+
+function openGoogleAccount(account) {
+  if (!account || !/^[0-9a-f]{64}$/.test(account.id)) return;
+  signedInGoogle = true;
+  key = guestStorageKey + ':google:' + account.id;
+  const accountData = loadLocalHealthData(key);
+  state = accountData || {meds:[],taken:{},clinic:'',homeKit:[],measurements:[],labResults:[]};
+  document.querySelector('#active-account').textContent = account.label || 'Konto Google';
+  const migrate = document.querySelector('#copy-guest-data');
+  migrate.hidden = Boolean(accountData) || !loadLocalHealthData(guestStorageKey);
+  page = location.hash === '#moje-leki' ? 'meds' : 'today';
+  render();
+  showApp(true,false);
+}
+
+async function startGoogleLogin() {
+  const feedback = document.querySelector('#google-status');
+  const box = document.querySelector('#google-signin');
+  try {
+    const setup = await googleSessionRequest();
+    if (setup.account) {
+      openGoogleAccount(setup.account);
+      return;
+    }
+    if (!setup.clientId || !setup.nonce) {
+      feedback.textContent = 'Logowanie Google czeka na konfigurację.';
+      return;
+    }
+    await new Promise((resolve,reject) => {
+      const library = document.createElement('script');
+      library.src = 'https://accounts.google.com/gsi/client';
+      library.async = true;
+      library.onload = resolve;
+      library.onerror = reject;
+      document.head.append(library);
+    });
+    google.accounts.id.initialize({client_id:setup.clientId,nonce:setup.nonce,auto_select:false,
+      callback:async response => {
+        feedback.textContent = 'Sprawdzam logowanie…';
+        try {
+          await googleSessionRequest({operation:'login',credential:response.credential});
+          try { sessionStorage.removeItem(guestKey); } catch {}
+          showApp(false,false);
+          location.reload();
+        } catch {
+          box.replaceChildren();
+          feedback.textContent = 'Logowanie nie powiodło się. Odśwież stronę, aby spróbować ponownie.';
+        }
+      }
+    });
+    google.accounts.id.renderButton(box,{type:'standard',text:'signin_with',size:'large',theme:'outline',locale:'pl'});
+    feedback.textContent = '';
+  } catch {
+    feedback.textContent = 'Logowanie Google jest chwilowo niedostępne. Możesz wejść bez konta.';
+  }
+}
+
+document.querySelector('#copy-guest-data').addEventListener('click',() => {
+  if (!signedInGoogle || loadLocalHealthData(key)) return;
+  const guestData = loadLocalHealthData(guestStorageKey);
+  if (!guestData) return;
+  if (!confirm('Skopiować dane trybu gościa z tej przeglądarki do bieżącego konta Google?')) return;
+  save(guestData);
+  document.querySelector('#copy-guest-data').hidden = true;
+  render();
+  status.textContent = storageNotice.hidden ? 'Skopiowano dane do bieżącego konta w tej przeglądarce.' :
+    'Wczytano dane w tym widoku. Pobierz kopię, aby zachować zmiany.';
+});
+
 render();
+void startGoogleLogin();
 </script>
 </html>
