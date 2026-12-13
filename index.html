@@ -489,7 +489,7 @@ main.facility-workspace{max-width:none;padding-inline:clamp(12px,1.8vw,32px)}
 <div id="backupTextPanel" hidden>
 <p id="backupTextHelp">Jeśli pobranie jest zablokowane, skopiuj całą zawartość pola i zachowaj ją w prywatnym pliku tekstowym.</p>
 <label>Tekst kopii danych<textarea id="backupText" rows="4" spellcheck="false" aria-describedby="backupTextHelp"></textarea></label>
-<div class="actions"><a class="button" id="backupDownload" hidden>Pobierz plik JSON</a><button type="button" id="copyBackup">Kopiuj tekst</button><button type="button" id="restoreText">Wczytaj wklejony tekst</button></div>
+<div class="actions"><button class="primary" type="button" id="backupDownload" hidden>Pobierz plik JSON</button><button type="button" id="copyBackup">Kopiuj tekst</button><button type="button" id="restoreText">Wczytaj wklejony tekst</button></div>
 <p id="backupStatus" role="status"></p>
 </div>
 </details>
@@ -718,7 +718,6 @@ const backupText = document.querySelector('#backupText');
 const backupStatus = document.querySelector('#backupStatus');
 const backupDownload = document.querySelector('#backupDownload');
 const editorStatus = document.querySelector('#editorStatus');
-let backupUrl = '';
 function snapshot(next) {
   return {...next, seeded:true, detailsUpdated:true};
 }
@@ -818,18 +817,44 @@ document.querySelector('#exportBackup').onclick = () => {
   backupText.value = JSON.stringify({version:1,data:snapshot(state)});
   backupTextPanel.hidden = false;
   backupStatus.textContent = 'Kopia jest gotowa do pobrania lub skopiowania.';
+  backupDownload.hidden = false;
+  backupDownload.focus();
+};
+backupDownload.onclick = async () => {
+  const name = 'Moje_leki_kopia_' + localDay() + '.json';
+  const file = new Blob([JSON.stringify({version:1,data:snapshot(state)})],{type:'application/json'});
+  backupDownload.disabled = true;
   try {
-    if (backupUrl) URL.revokeObjectURL(backupUrl);
-    const file = new Blob([backupText.value],{type:'application/json'});
-    backupUrl = URL.createObjectURL(file);
-    backupDownload.href = backupUrl;
-    backupDownload.download = 'Moje_leki_kopia_' + localDay() + '.json';
-    backupDownload.hidden = false;
+    if (typeof window.showSaveFilePicker === 'function') {
+      try {
+        const handle = await window.showSaveFilePicker({suggestedName:name,
+          types:[{description:'Kopia danych JSON',accept:{'application/json':['.json']}}]});
+        const writer = await handle.createWritable();
+        await writer.write(file);
+        await writer.close();
+        backupStatus.textContent = 'Zapisano plik kopii w wybranym folderze.';
+        return;
+      } catch (error) {
+        if (error.name === 'AbortError') {
+          backupStatus.textContent = 'Anulowano zapis kopii.';
+          return;
+        }
+      }
+    }
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url),60000);
+    backupStatus.textContent = 'Sprawdź listę pobrań (Ctrl+J). Jeśli pliku tam nie ma, wybierz „Kopiuj tekst”.';
   } catch {
-    backupDownload.hidden = true;
-    backupStatus.textContent = 'Pobieranie jest niedostępne. Użyj przycisku „Kopiuj tekst”.';
+    backupStatus.textContent = 'Nie udało się pobrać pliku. Użyj przycisku „Kopiuj tekst”.';
+  } finally {
+    backupDownload.disabled = false;
   }
-  backupText.focus();
 };
 document.querySelector('#copyBackup').onclick = async () => {
   backupText.focus();
