@@ -223,6 +223,10 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .info-disclosure summary{cursor:pointer;font-size:1.04rem;font-weight:750;color:#253673}
 .info-disclosure[open] summary{margin-bottom:10px}
 .info-disclosure .sr{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.purchase-records{display:grid;gap:8px;margin:9px 0}
+.purchase-record{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.purchase-record .muted{align-self:center}
+.purchase-remove{color:#9e2940}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -588,9 +592,19 @@ function purchaseCalendar(med) {
     (year <= 1900 ? ' disabled' : '') + '>‹</button><strong>' + year + '</strong>' +
     '<button type="button" data-purchase-step="1" aria-label="Następny rok"' +
     (year >= Number(today.slice(0,4)) ? ' disabled' : '') + '>›</button></div>';
+  const records = (med.purchases || []).map((purchase,index) => {
+    if (purchase.date !== day) return '';
+    const estimated = !purchase.tabletsPerBox;
+    const tablets = purchase.boxes * (purchase.tabletsPerBox || med.pack);
+    return '<div class="purchase-record" data-purchase-record="' + index + '">' +
+      '<label>Opakowania w zapisanym zakupie<input data-purchase-quantity type="number" inputmode="numeric" min="1" max="10000" step="1" value="' + purchase.boxes + '" required></label>' +
+      '<span class="muted">' + (estimated ? 'ok. ' : '') + tablets + ' tabl.</span>' +
+      '<button type="button" data-edit-purchase>Zapisz zmianę</button><button type="button" class="purchase-remove" data-delete-purchase>Usuń zakup</button></div>';
+  }).join('');
   const details = day ? '<div class="purchase-entry"><p class="purchase-summary"><strong>' + calendarFormat.format(new Date(day + 'T12:00:00')) + '</strong> · ' +
     (byDay.has(day) ? 'Zakup: ' + purchaseLabel(byDay.get(day)) : 'Brak wpisów o zakupie') + '</p>' +
-    '<div class="actions"><label>Liczba opakowań<input data-purchase-quantity type="number" inputmode="numeric" min="1" max="10000" step="1" required></label>' +
+    (records ? '<div class="purchase-records">' + records + '</div>' : '') +
+    '<div class="actions"><label>Liczba opakowań w nowym zakupie<input data-new-purchase-quantity type="number" inputmode="numeric" min="1" max="10000" step="1" required></label>' +
     '<button type="button" class="primary" data-save-purchase>Zapisz zakup</button></div><p data-purchase-status role="status"></p></div>' : '';
   return nav + '<div class="purchase-year">' + months.map(monthGrid).join('') + '</div>' +
     '<p class="purchase-legend">Podświetlone dni oznaczają zakup.</p>' + details;
@@ -986,25 +1000,43 @@ view.addEventListener('submit', event => {
 view.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button) return;
-  if ('savePurchase' in button.dataset) {
+  if ('savePurchase' in button.dataset || 'editPurchase' in button.dataset || 'deletePurchase' in button.dataset) {
     const panel = button.closest('[data-info-editor]');
     const calendar = button.closest('[data-purchase-calendar]');
     const id = panel.dataset.infoEditor;
     const date = purchaseCalendarState(id).day;
-    const field = calendar.querySelector('[data-purchase-quantity]');
-    const boxes = field.valueAsNumber;
-    if (!isPurchaseDate(date) || date > localDay() || !Number.isInteger(boxes) || boxes < 1 || boxes > 10000) {
-      calendar.querySelector('[data-purchase-status]').textContent = 'Wpisz liczbę opakowań od 1 do 10 000.';
-      field.focus();
-      return;
+    const current = state.meds.find(med => med.id === id);
+    if (!current || !isPurchaseDate(date) || date > localDay()) return;
+    const purchases = [...(current.purchases || [])];
+    const record = button.closest('[data-purchase-record]');
+    const index = record ? Number(record.dataset.purchaseRecord) : -1;
+    if (record && purchases[index]?.date !== date) return;
+    let message;
+    if ('deletePurchase' in button.dataset) {
+      if (!confirm('Usunąć ten zakup z historii?')) return;
+      purchases.splice(index,1);
+      message = 'Usunięto zakup.';
+    } else {
+      const field = record ? record.querySelector('[data-purchase-quantity]') : calendar.querySelector('[data-new-purchase-quantity]');
+      const boxes = field.valueAsNumber;
+      if (!Number.isInteger(boxes) || boxes < 1 || boxes > 10000) {
+        calendar.querySelector('[data-purchase-status]').textContent = 'Wpisz liczbę opakowań od 1 do 10 000.';
+        field.focus();
+        return;
+      }
+      if (record) {
+        purchases[index] = {...purchases[index],boxes};
+        message = 'Zapisano zmianę.';
+      } else {
+        purchases.push({date,boxes,tabletsPerBox:current.pack});
+        message = 'Zapisano zakup.';
+      }
     }
-    const updated = state.meds.find(med => med.id === id);
-    if (!updated) return;
-    const med = {...updated,purchases:[...(updated.purchases || []),{date,boxes,tabletsPerBox:updated.pack}]};
+    const med = {...current,purchases};
     save({...state,meds:state.meds.map(item => item.id === id ? med : item)});
     calendar.innerHTML = purchaseCalendar(med);
-    calendar.querySelector('[data-purchase-status]').textContent = storageNotice.hidden ?
-      'Zapisano zakup.' : 'Dodano zakup. Pobierz kopię, aby zachować zmianę.';
+    calendar.querySelector('[data-purchase-status]').textContent = message +
+      (storageNotice.hidden ? '' : ' Pobierz kopię, aby zachować zmianę.');
     calendar.querySelector('[data-purchase-day="' + date + '"]')?.focus();
     return;
   }
@@ -1017,7 +1049,7 @@ view.addEventListener('click', async event => {
     let focus;
     if ('purchaseDay' in button.dataset) {
       selection.day = button.dataset.purchaseDay;
-      focus = '[data-purchase-quantity]';
+      focus = '[data-new-purchase-quantity]';
     } else {
       const step = Number(button.dataset.purchaseStep);
       selection.year += step;
