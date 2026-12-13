@@ -1449,12 +1449,10 @@ function facilityMap() {
     '<div class="actions"><button type="button" class="primary" data-save-custom-facility>Zapisz moją placówkę</button></div></form></details></section>';
   const element = view.querySelector('#facilities-map');
   if (window.L) {
-    facilityLeaflet = L.map(element,{scrollWheelZoom:false}).setView([52.20,21.03],8);
+    facilityLeaflet = L.map(element,{scrollWheelZoom:true}).setView([52.20,21.03],8);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(facilityLeaflet);
     facilityMarkers = L.layerGroup().addTo(facilityLeaflet);
     facilityLeaflet.on('moveend',() => drawFacilityMarkers(facilityFilteredPoints));
-    facilityLeaflet.on('focus',() => facilityLeaflet?.scrollWheelZoom.enable());
-    facilityLeaflet.on('blur',() => facilityLeaflet?.scrollWheelZoom.disable());
   } else {
     element.textContent = 'Mapa jest chwilowo niedostępna. Możesz korzystać z listy wyników.';
   }
