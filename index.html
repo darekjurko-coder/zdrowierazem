@@ -1,0 +1,892 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zdrowie Razem</title>
+<style>
+:root{color:#19332f;background:#f3f6f3;font:17px system-ui;--green:#11584a;--line:#dce7e1}*{box-sizing:border-box}body{margin:0}header{background:#fff;border-bottom:1px solid var(--line)}.bar,main{max-width:1120px;margin:auto;padding:20px 24px}.bar{display:flex;align-items:center;justify-content:space-between;gap:12px}.brand{font-weight:800}.mark{background:var(--green);color:white;padding:6px 10px;border-radius:9px;margin-right:8px}.muted,small{color:#48635b}.hero{padding:28px 30px;background:#164f43;color:#fff;border-radius:22px;margin:12px 0 22px}.hero p{color:#d9ede3;margin-bottom:0}h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(30px,5vw,47px);letter-spacing:-.05em}h2{font-size:25px}nav,.actions,.slots{display:flex;flex-wrap:wrap;gap:9px}nav{margin-bottom:20px}button,.button{font:inherit;font-weight:650;border:1px solid var(--line);border-radius:11px;padding:10px 15px;background:#fff;color:var(--green);cursor:pointer;text-decoration:none;display:inline-block}button[aria-selected=true],.primary{background:var(--green);color:#fff;border-color:var(--green)}button:disabled{opacity:.55;cursor:default}:focus-visible{outline:3px solid #bc6819;outline-offset:3px}.panel,.card{background:white;border:1px solid var(--line);border-radius:18px;padding:20px;margin-bottom:13px}.top,.med{display:flex;align-items:center;justify-content:space-between;gap:14px}.med{justify-content:flex-start;align-items:flex-start}.med>div:last-child{flex:1}.photo,.placeholder{width:90px;height:82px;border-radius:12px;object-fit:contain;background:#e6efe7}.placeholder{display:grid;place-items:center;color:#426759;font-size:33px}.stock{margin:12px 0;font-weight:700}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.grid .card{margin:0}label{display:grid;gap:5px;font-weight:650}input,textarea,select{width:100%;font:inherit;padding:9px;border:1px solid #aebfb7;border-radius:8px;color:inherit;background:#fff}textarea{min-height:145px}form .actions,.panel .actions{margin-top:14px}dialog{border:1px solid var(--line);border-radius:18px;width:min(620px,96vw);max-height:92vh;color:inherit;padding:22px}dialog::backdrop{background:#102b27aa}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;min-width:560px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line)}.notice{margin:12px 0;padding:10px 14px;border-radius:9px;background:#f7ecd9;color:#623b14}.empty{padding:18px 0}.sr{position:absolute;left:-10000px}@media(max-width:680px){.grid{grid-template-columns:1fr}.bar,main{padding:14px}.hero{padding:21px}.bar small{max-width:120px}.top{align-items:flex-start}.photo,.placeholder{width:62px;height:62px}}
+.med-list{list-style:none;padding:0;margin:12px 0;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.medicine{display:grid;grid-template-columns:76px minmax(0,1.15fr) minmax(0,1fr) minmax(0,1.15fr) minmax(150px,1fr);align-items:center;gap:14px;padding:13px 16px}
+.medicine+.medicine{border-top:1px solid var(--line)}
+.medicine .photo,.medicine .placeholder{width:76px;height:60px;background:#f4f7f4;padding:4px}
+.medicine h3{font-size:20px;margin:0;overflow-wrap:anywhere}
+.medicine p{margin:0}.medicine .dose{background:#e8f4ec;padding:8px 10px;border-radius:8px}
+.medicine .actions button{font-size:15px;padding:7px 10px}
+@media(max-width:760px){
+.medicine{grid-template-columns:62px minmax(0,1fr) minmax(0,1fr);gap:8px 12px;padding:12px}
+.medicine .photo,.medicine .placeholder{width:62px;height:54px}
+.medicine .name{grid-column:2/-1}
+.medicine .dose{grid-column:2}
+.medicine .actions{grid-column:2/-1}
+}
+@media(max-width:420px){.medicine .dose,.medicine .inventory{grid-column:2/-1}}
+.prep-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.prep-top h2{margin:0}.prep-top label{display:flex;align-items:center;gap:8px}.prep-top select{width:auto}
+.prep-card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:clamp(14px,3vw,26px);text-align:center;touch-action:pan-y pinch-zoom}
+.prep-card h3{margin:0;font-size:clamp(24px,5vw,36px);overflow-wrap:anywhere}
+.prep-daily{font-size:clamp(18px,4vw,27px);margin:10px 0 0}.prep-count{font-size:clamp(30px,7vw,62px);line-height:1.04;font-weight:800;letter-spacing:-.04em;color:var(--green);margin:7px 0}
+.prep-card .photo,.prep-card .placeholder{display:grid;width:100%;height:clamp(190px,42vh,440px);padding:10px 0;object-fit:contain;background:#fff;margin:auto}
+.prep-card .actions{justify-content:center}.prep-card .notice{max-width:520px;margin:12px auto}
+.prep-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px}
+.prep-footer button{font-size:clamp(14px,3.8vw,17px)}
+/* Navigation and workspace */
+:root{--ink:#17254a;--green:#2648bf;--line:#e1e7f2;--muted:#526286;color:var(--ink);background:#f5f6fc;font:16px/1.5 "Segoe UI",Inter,system-ui,sans-serif}
+.shell{min-height:100vh;display:grid;grid-template-columns:244px minmax(0,1fr)}
+.sidebar{background:#fff;border-right:1px solid var(--line);color:var(--ink);position:sticky;top:0;height:100dvh;padding:28px 16px}
+.sidebar .brand{display:flex;align-items:center;gap:11px;padding:0 10px 32px;color:var(--ink);text-decoration:none;font-size:19px;line-height:1.13}
+.sidebar .mark{display:grid;place-items:center;background:linear-gradient(145deg,#5460e7,#4338ca);color:#fff;font-size:27px;width:42px;height:42px;border-radius:13px;margin:0;padding:0;flex:none;box-shadow:0 6px 12px #4541cf2b}
+.sidebar nav{display:grid;gap:5px;margin:0}
+.sidebar nav button{display:flex;align-items:center;gap:11px;text-align:left;background:transparent;color:#4f5c79;border:1px solid transparent;padding:11px 12px;border-radius:10px;font-weight:650;white-space:nowrap}
+.sidebar nav button span{width:20px;text-align:center;font-size:19px;line-height:1;color:#596692}
+.sidebar nav button:hover{background:#f5f6fe}
+.sidebar nav button[aria-current=page]{background:#eaeefe;color:#3548c0;border-color:#e4e9fc}
+.sidebar nav button[aria-current=page] span{color:#4051d5}
+main{width:100%;max-width:1180px;padding:clamp(20px,4vw,48px);margin:0 auto}
+h1,h2{color:var(--ink);font-size:clamp(25px,4vw,39px);line-height:1.12;letter-spacing:-.04em}
+h3{letter-spacing:-.02em} .muted,small{color:var(--muted)}
+button,.button{font-weight:650;border-radius:10px}
+button:hover,.button:hover{border-color:#9caee4}
+.primary{background:#2648bf;color:white}
+.panel,.card,.med-list{box-shadow:0 8px 26px #192c5d08}
+.medicine .dose{background:#edf1ff;color:#203e9c}
+input,textarea,select{border-color:#b9c5df}
+.notice{background:#fff5e3;color:#70420a}
+
+/* Preparation */
+.prep-top{gap:16px;margin-bottom:20px}.prep-top h1{margin:0}
+.period-switch{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:13px;background:#e8eefb}
+.period-switch button{min-width:76px;padding:8px 12px;border-color:transparent;background:transparent}
+.period-switch button[aria-pressed=true]{background:white;color:#1b389e;box-shadow:0 2px 6px #1e34751e}
+.prep-card{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);align-items:center;gap:20px;padding:clamp(20px,4vw,42px);border-radius:24px;text-align:left;box-shadow:0 16px 38px #1c2e6210}
+.prep-card .photo,.prep-card .placeholder{width:100%;height:clamp(195px,38vh,340px);padding:0}
+.prep-card .placeholder{background:#f4f6fb;border:1px dashed #cbd6ef;color:#536ba1}
+.prep-card h3{font-size:clamp(27px,4vw,42px);margin:0}
+.prep-strength{color:var(--muted);font-size:clamp(18px,2vw,24px);margin:4px 0 18px;font-weight:650}
+.prep-metrics{background:#eaf0ff;border-radius:18px;padding:16px 20px;width:fit-content}
+.prep-count{font-size:clamp(38px,6vw,72px);color:#182f88;margin:0;line-height:1.03;font-weight:800}
+.prep-count small{font-size:.46em;color:inherit;letter-spacing:0}
+.prep-daily{font-size:16px;margin:0;color:#3b4e83}
+.prep-period{font-size:15px;color:#34477d;margin:4px 0 10px;font-weight:650}
+.prep-guidance{grid-column:1/-1;border-top:1px solid var(--line);padding-top:16px;display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px}
+.prep-guidance .notice,.prep-guidance p{max-width:none;margin:0}
+.prep-footer{margin:15px 0 0}.prep-footer button{font-size:15px}
+.prep-progress{color:var(--muted);font-weight:700;font-variant-numeric:tabular-nums}
+.prep-hint{text-align:center;margin:10px 0 0;font-size:14px}
+@media(max-width:850px){
+.shell{display:block}.sidebar{position:static;height:auto;padding:16px 18px 10px}
+.sidebar .brand{padding:0 0 12px;font-size:17px}.sidebar .brand br{display:none}.sidebar .brand br::after{content:" "}
+.sidebar .mark{width:34px;height:34px;font-size:22px;border-radius:10px}.sidebar nav{display:flex;overflow:auto;padding-bottom:3px;scrollbar-width:thin}
+.sidebar nav button{padding:8px 10px;font-size:14px}.sidebar nav button span{display:none}
+}
+@media(max-width:590px){
+main{padding:19px 14px}.prep-card{grid-template-columns:1fr;gap:12px;padding:16px;border-radius:18px}
+.prep-card .photo,.prep-card .placeholder{height:clamp(155px,28vh,245px)}
+.prep-metrics{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 10px;width:100%;padding:10px 12px;border-radius:13px}
+.prep-count{grid-column:2;grid-row:1/3}.prep-period,.prep-daily{margin:0;font-size:14px}
+.prep-strength{margin-bottom:10px}.prep-guidance{gap:7px;padding-top:10px}
+.prep-footer button{padding:9px;font-size:14px}
+}
+
+.unified-panel .table-toolbar{flex-wrap:wrap;margin-bottom:12px}
+.unified-panel .table-toolbar p,.unified-panel .table-toolbar .actions{margin:0}
+.table-toolbar .actions{align-items:flex-end}
+.unified-table-wrap{overflow:auto;border:1px solid var(--line);border-radius:14px}
+.unified-table{min-width:0;font-size:15px}
+.unified-table thead th{background:#edf1fb;color:#26375d;font-size:.86rem}
+.unified-table tbody td,.unified-table tbody th{vertical-align:middle}
+.unified-table tbody tr:last-child>*{border-bottom:0}
+.unified-table tbody tr:hover{background:#fafbff}
+.unified-table .table-med{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+.unified-table .table-med .photo,.unified-table .table-med .placeholder{width:55px;height:53px;flex:none}
+.unified-table .table-med .muted{font-weight:400}
+.unified-table .dose{background:#edf1ff;color:#203e9c;padding:6px 9px;border-radius:8px;margin:0}
+.unified-table .actions{gap:5px;margin:0}
+.unified-table button{padding:7px 9px;font-size:14px}
+.mobile-label{display:none}
+@media(max-width:735px){
+.unified-panel{padding:12px}
+.unified-table-wrap{overflow:visible}
+.unified-table,.unified-table tbody{display:block}
+.unified-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.unified-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-bottom:1px solid var(--line);padding:4px 0}
+.unified-table tbody tr:last-child{border-bottom:0}
+.unified-table tbody td,.unified-table tbody th{display:block;min-width:0;border-bottom:0;padding:7px 9px}
+.unified-table tbody th,.unified-table tbody td:last-child{grid-column:1/-1}
+.mobile-label{display:block;color:var(--muted);font-size:.77rem;font-weight:700;margin-bottom:4px}
+}
+.unified-table .coverage{display:block;color:#2648bf;margin-bottom:6px}
+.unified-table .actions .primary{white-space:nowrap}
+.backup-panel{margin-top:16px}
+.backup-panel summary{cursor:pointer;font-weight:700;color:var(--ink)}
+.backup-panel p{margin:10px 0}
+
+.photo-edit{padding:0;border:1px solid transparent;background:transparent;display:block;flex:none;border-radius:12px}
+.photo-edit:hover{border-color:#9caee4}
+.prep-card .photo-edit{width:100%;margin:0}
+.table-toolbar .actions{gap:9px}
+.layout-tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:0 0 12px}
+.layout-switch{display:flex;flex-wrap:wrap;gap:5px}
+.layout-switch button{font-size:.9rem;padding:7px 10px}
+.layout-switch button[aria-pressed=true]{background:#eaf0ff;border-color:#7591e8;color:#182f88}
+.med-tiles{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px}
+.med-tiles.large{grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))}
+.med-tile{min-width:0;padding:14px;border:1px solid var(--line);border-radius:16px;background:#fff}
+.med-tile h3{margin:0;font-size:21px;overflow-wrap:anywhere}
+.med-tile p{margin:0}
+.tile-head{display:flex;align-items:center;gap:9px;margin-bottom:12px}
+.med-tile .photo,.med-tile .placeholder{width:58px;height:53px}
+.med-tiles.large .tile-head{display:grid;gap:10px}
+.med-tiles.large .tile-head .photo-edit,.med-tiles.large .photo,.med-tiles.large .placeholder{width:100%;height:clamp(140px,25vh,220px);background:#fff}
+.tile-details{display:grid;gap:9px;margin:0}
+.tile-details dt{font-weight:700;color:var(--muted);font-size:.85rem}
+.tile-details dd{margin:0;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+.photo-scan{padding:12px;margin:0 0 14px;border:1px solid var(--line);border-radius:12px;background:#edf2ff}
+.photo-scan input{background:#fff;margin:6px 0}
+.photo-scan p{margin:5px 0 0}
+.photo-scan pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto}
+.photo-scan button{margin-top:5px}
+.info-toggle{display:inline-grid;place-items:center;min-width:40px;min-height:40px;padding:0!important;flex:none;border-color:#95a9ed;background:#edf2ff;color:#203e9c;font-size:22px!important;line-height:1}
+.info-toggle span{display:block;transition:transform .15s ease}
+.info-toggle[aria-expanded=true] span{transform:rotate(90deg)}
+.info-row>td{padding:10px!important;background:#f2f5ff}
+.info-editor{margin:0;padding:12px;border:1px solid var(--line);border-radius:11px;background:#fff}
+.info-editor h3{margin:0 0 8px;font-size:18px}
+.info-detail-table{min-width:0;width:100%;table-layout:fixed}
+.info-detail-table th{width:36%;text-align:left;overflow-wrap:anywhere}
+.info-detail-table td{width:64%}
+.info-detail-table th,.info-detail-table td{padding:8px;vertical-align:middle;border-bottom:1px solid var(--line)}
+.info-detail-table textarea{min-height:66px}
+.info-detail-table input,.info-detail-table textarea{font-weight:400}
+.med-tiles.large .tile-head .info-toggle{justify-self:start}
+@media(max-width:735px){
+.unified-table tbody .info-row>td{grid-column:1/-1}
+.info-detail-table tbody tr,.unified-table .info-detail-table tbody tr{grid-template-columns:1fr;padding:3px 0}
+.info-detail-table th,.info-detail-table td{width:auto}
+}
+.workspace{min-width:0}
+.context-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px clamp(20px,4vw,48px);background:#fff;border-bottom:1px solid var(--line);color:#53617f;font-size:14px}
+.context-bar strong{color:#4051cf}.context-bar span span{margin:0 6px;color:#8794b1}
+.local-status{color:#394d86;background:#f0f3ff;border-radius:999px;padding:5px 11px;text-align:center}
+main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
+.primary{background:#424fd3;border-color:#424fd3}
+.primary:hover{background:#3340be;border-color:#3340be}
+.panel,.card,.prep-card,.med-tile{border-color:#e0e4f4;box-shadow:0 8px 26px #26396f08}
+.unified-panel .table-toolbar{padding:3px 4px 8px}
+.unified-panel .table-toolbar h2{margin-bottom:5px}
+.unified-table-wrap{border-color:#e0e5f4}
+.unified-table>thead th{background:#eef1fd;color:#344067;font-weight:750;padding:12px 10px}
+.unified-table>tbody>tr:not(.info-row)>td,.unified-table>tbody>tr:not(.info-row)>th{padding-top:13px;padding-bottom:13px}
+.unified-table>tbody>tr:not(.info-row):nth-child(4n+3){background:#fafbff}
+.unified-table>tbody>tr:not(.info-row):hover{background:#f1f4ff}
+.unified-table .dose{background:#eef1fe;color:#3445a3}
+.info-row>td{background:#f3f5ff}
+.prep-metrics{background:#eef0ff}
+@media(max-width:850px){.sidebar{border-right:0;border-bottom:1px solid var(--line)}.sidebar nav button{background:#fff}}
+@media(max-width:590px){.context-bar{padding:9px 14px;font-size:12px}.local-status{padding:4px 8px}}
+</style>
+<div class="shell">
+<aside class="sidebar">
+<a href="#view" class="brand"><span class="mark" aria-hidden="true">+</span><span>Zdrowie Razem</span></a>
+<nav aria-label="Widoki">
+<button data-view="prepare"><span aria-hidden="true">▤</span>Naszykuj lekarstwa</button>
+<button data-view="today"><span aria-hidden="true">◷</span>Dzisiaj</button>
+<button data-view="meds"><span aria-hidden="true">▱</span>Moje leki</button>
+<button data-view="request"><span aria-hidden="true">✉</span>Prośba o receptę</button>
+<button data-view="more"><span aria-hidden="true">♡</span>Pomiary i opieka</button>
+</nav>
+</aside>
+<div class="workspace">
+<div class="context-bar"><span>Zdrowie Razem <span aria-hidden="true">/</span> <strong id="activeSection">Naszykuj lekarstwa</strong></span><span class="local-status">Dane na tym urządzeniu</span></div>
+<main id="main">
+<section id="view"></section><p id="status" role="status"></p>
+<p id="storageNotice" class="notice" role="status" hidden></p>
+<details class="panel backup-panel">
+<summary>Kopia danych</summary>
+<p>Plik kopii zawiera Twoje leki, dawkowanie, zapasy, zdjęcia i historię potwierdzeń. Przechowuj go w prywatnym miejscu.</p>
+<div class="actions"><button type="button" id="exportBackup">Zapisz dane</button><button type="button" id="importBackup">Wczytaj kopię danych</button></div>
+<input type="file" id="backupFile" accept=".json,application/json" hidden>
+<div id="backupTextPanel" hidden>
+<p id="backupTextHelp">Jeśli pobranie jest zablokowane, skopiuj całą zawartość pola i zachowaj ją w prywatnym pliku tekstowym.</p>
+<label>Tekst kopii danych<textarea id="backupText" rows="4" spellcheck="false" aria-describedby="backupTextHelp"></textarea></label>
+<div class="actions"><a class="button" id="backupDownload" hidden>Pobierz plik JSON</a><button type="button" id="copyBackup">Kopiuj tekst</button><button type="button" id="restoreText">Wczytaj wklejony tekst</button></div>
+<p id="backupStatus" role="status"></p>
+</div>
+</details>
+</main>
+</div>
+</div>
+<dialog id="editor"><form id="medForm"><div class="top"><h2 id="editorTitle">Dodaj lek</h2><button type="button" id="closeEditor">Zamknij</button></div>
+<div class="photo-scan">
+<label for="medicinePhoto">Zrób zdjęcie opakowania lub wybierz plik</label>
+<input id="medicinePhoto" name="photo" type="file" accept="image/*" capture="environment">
+<button type="button" id="scanPhoto" hidden>Odczytaj ponownie</button>
+<p id="scanStatus" role="status">Skieruj aparat na front opakowania, aby odczytać nazwę i moc.</p>
+<details id="scanTextPanel" hidden><summary>Tekst z opakowania</summary><pre id="scanText"></pre></details>
+</div>
+<div class="grid">
+<label>Nazwa leku<input name="name" required maxlength="90"></label>
+<label>Moc tabletki<input name="mg" maxlength="40" placeholder="np. 10 mg + 5 mg" required></label>
+<label>Na co przyjmujesz lek<input name="purpose" maxlength="160" placeholder="Według informacji od lekarza"></label>
+<label>Godziny przyjmowania<input name="times" required value="08:00, 20:00" placeholder="08:00, 20:00"></label>
+<label>Tabletek o każdej z podanych godzin<input name="dose" type="number" min="1" max="100" value="1" required></label>
+<label>Tabletek w opakowaniu<input name="pack" type="number" min="1" max="10000" value="20" required></label>
+<label>Pełne opakowania w domu<input name="boxes" type="number" min="0" max="10000" value="0" required></label>
+<label>Luźne tabletki<input name="loose" type="number" min="0" max="10000" step="1" value="0" placeholder="0"></label>
+<label><span>Zdjęcie w karcie</span><select name="photoAction"><option value="keep">Zachowaj lub dodaj nowe</option><option value="remove">Usuń obecne zdjęcie</option></select></label>
+</div><p class="notice">Wpisz stały, codzienny schemat z zaleceń lekarza. Dla każdej godziny obowiązuje tu ta sama liczba całych tabletek.</p>
+<div class="actions"><button class="primary" type="button" id="saveMed">Zapisz lek</button><button type="button" id="removeMed">Usuń lek</button></div><p id="editorStatus" role="status"></p></form></dialog>
+<script>
+const key = 'moj-opiekun-zdrowia-v1';
+let state = {meds:[], taken:{}, clinic:''};
+try {
+  const saved = JSON.parse(localStorage.getItem(key));
+  if (saved && validBackup(saved)) state = saved;
+} catch {}
+const view = document.querySelector('#view');
+const status = document.querySelector('#status');
+const editor = document.querySelector('#editor');
+const form = document.querySelector('#medForm');
+let page = 'prepare', editing = '', days = 60;
+let requestMedId = '';
+let medicineLayout = 'list';
+let lastPreparationSwipe = 0;
+try {
+  const preferred = localStorage.getItem('moj-opiekun-widok-lekow');
+  if (['list','small','large'].includes(preferred)) medicineLayout = preferred;
+} catch {}
+if (location.hash === '#moje-leki') page = 'meds';
+let prepDays = 14;
+let prepIndex = 0;
+let touchStart = null;
+const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+const localDay = () => new Date().toLocaleDateString('sv-SE');
+const strength = med => escapeHtml(typeof med.mg === 'number' ? med.mg + ' mg' : med.mg);
+function schedule(med) {
+  if (!med.times.length) return 'Pora do wpisania';
+  if (med.id === 'lek-5' && med.draft) return 'Rano i wieczorem';
+  return med.times.length === 1 && med.times[0] === '08:00' ? 'Rano · 08:00' : med.times.join(', ');
+}
+function stockLabel(med) {
+  if (!med.draft) return 'Zapas w domu: ' + total(med) + ' tabl. (' + med.boxes + ' pełnych opak. + ' + med.loose + ' luzem)';
+  if (med.boxes > 0) return 'Zapas: ' + med.boxes + ' pełne opak. (' + med.boxes * med.pack + ' tabl.)';
+  return 'Zapas w domu: do wpisania';
+}
+const photoCard = med => /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(med.photo)
+  ? '<img class="photo" alt="Opakowanie leku ' + escapeHtml(med.name) + '" src="' + med.photo + '">'
+  : '<div class="placeholder" aria-hidden="true">✚</div>';
+const editablePhoto = med => '<button class="photo-edit" type="button" data-edit="' +
+  escapeHtml(med.id) + '" aria-label="Edytuj lek ' + escapeHtml(med.name) + '" title="Edytuj lek">' +
+  photoCard(med) + '</button>';
+const total = med => med.boxes * med.pack + med.loose;
+function calculate(med, period) {
+  const needed = med.times.length * med.dose * period;
+  const missing = Math.max(0, needed - total(med));
+  return {needed, missing, packs:Math.ceil(missing / med.pack)};
+}
+const storageNotice = document.querySelector('#storageNotice');
+const backupFile = document.querySelector('#backupFile');
+const backupTextPanel = document.querySelector('#backupTextPanel');
+const backupText = document.querySelector('#backupText');
+const backupStatus = document.querySelector('#backupStatus');
+const backupDownload = document.querySelector('#backupDownload');
+const editorStatus = document.querySelector('#editorStatus');
+let backupUrl = '';
+function snapshot(next) {
+  return {...next, seeded:true, detailsUpdated:true};
+}
+function save(next) {
+  try {
+    localStorage.setItem(key, JSON.stringify(snapshot(next)));
+    storageNotice.hidden = true;
+  } catch {
+    storageNotice.hidden = false;
+    storageNotice.textContent = 'W tym widoku zapis w przeglądarce jest niedostępny. Przed zamknięciem pobierz kopię danych poniżej, aby zachować zmiany.';
+    document.querySelector('.backup-panel').open = true;
+  }
+  state = next;
+  return true;
+}
+function validBackup(data) {
+  const validNumber = value => Number.isSafeInteger(value) && value >= 0;
+  if (!data || !Array.isArray(data.meds) || typeof data.clinic !== 'string' ||
+      !data.taken || typeof data.taken !== 'object' || Array.isArray(data.taken)) return false;
+  const ids = new Set();
+  for (const med of data.meds) {
+    if (!med || typeof med.id !== 'string' || !med.id || ids.has(med.id) ||
+        typeof med.name !== 'string' || !med.name.trim() || typeof med.purpose !== 'string' ||
+        !((typeof med.mg === 'string' && med.mg.trim()) || (Number.isFinite(med.mg) && med.mg > 0)) ||
+        typeof med.photo !== 'string' || (med.photo && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(med.photo)) ||
+        !Array.isArray(med.times) || med.times.some(time => typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) ||
+        !(validNumber(med.pack) && med.pack > 0)) return false;
+    if (med.draft) {
+      if (![med.boxes,med.loose,med.dose].every(value => value === null || validNumber(value))) return false;
+    } else if (![med.boxes,med.loose,med.dose].every(validNumber) || !med.dose || !med.times.length) return false;
+    if (med.notes !== undefined && (!med.notes || Array.isArray(med.notes) ||
+        typeof med.notes !== 'object' ||
+        ['started','instructions','questions'].some(field => typeof med.notes[field] !== 'string'))) return false;
+    ids.add(med.id);
+  }
+  return Object.values(data.taken).every(day => day && typeof day === 'object' && !Array.isArray(day) &&
+    Object.values(day).every(times => Array.isArray(times) && times.every(time => typeof time === 'string')));
+}
+document.querySelector('#exportBackup').onclick = () => {
+  save(state);
+  backupText.value = JSON.stringify({version:1,data:snapshot(state)});
+  backupTextPanel.hidden = false;
+  backupStatus.textContent = 'Kopia jest gotowa do pobrania lub skopiowania.';
+  try {
+    if (backupUrl) URL.revokeObjectURL(backupUrl);
+    const file = new Blob([backupText.value],{type:'application/json'});
+    backupUrl = URL.createObjectURL(file);
+    backupDownload.href = backupUrl;
+    backupDownload.download = 'Moje_leki_kopia_' + localDay() + '.json';
+    backupDownload.hidden = false;
+  } catch {
+    backupDownload.hidden = true;
+    backupStatus.textContent = 'Pobieranie jest niedostępne. Użyj przycisku „Kopiuj tekst”.';
+  }
+  backupText.focus();
+};
+document.querySelector('#copyBackup').onclick = async () => {
+  backupText.focus();
+  backupText.select();
+  try {
+    await navigator.clipboard.writeText(backupText.value);
+    backupStatus.textContent = 'Skopiowano kopię danych.';
+  } catch {
+    backupStatus.textContent = 'Zaznaczono całą kopię. Skopiuj ją klawiszami Ctrl+C.';
+  }
+};
+function restoreBackup(text) {
+  let backup;
+  try {
+    backup = JSON.parse(text);
+    if (backup?.version !== 1 || !validBackup(backup.data)) throw new Error('Nieprawidłowa kopia');
+  } catch {
+    backupTextPanel.hidden = false;
+    backupStatus.textContent = 'Nie udało się odczytać kopii. Wybierz właściwy plik lub wklej cały tekst kopii.';
+    return;
+  }
+  if (!confirm('Wczytać kopię i zastąpić dane otwarte w aplikacji?')) return;
+  const {meds,taken,clinic} = backup.data;
+  save({meds,taken,clinic});
+  page = 'meds';
+  requestMedId = '';
+  render();
+  status.textContent = 'Wczytano kopię leków i zapasów.';
+  backupStatus.textContent = 'Wczytano kopię danych.';
+}
+document.querySelector('#importBackup').onclick = () => {
+  backupTextPanel.hidden = false;
+  backupStatus.textContent = 'Wybierz plik albo wklej kopię do pola tekstowego.';
+  backupFile.click();
+};
+document.querySelector('#restoreText').onclick = () => restoreBackup(backupText.value);
+backupFile.onchange = async () => {
+  const file = backupFile.files[0];
+  backupFile.value = '';
+  if (!file) return;
+  try { restoreBackup(await file.text()); }
+  catch {
+    backupStatus.textContent = 'Nie udało się otworzyć pliku. Możesz wkleić jego zawartość do pola tekstowego.';
+  }
+};
+function renderPreparation() {
+  const count = state.meds.length;
+  const toolbar = '<div class="prep-top"><h1>Naszykuj lekarstwa</h1><div class="period-switch" role="group" aria-label="Okres przygotowania">' +
+    [7,14].map(period => '<button data-prep-period="' + period + '" aria-pressed="' + (period === prepDays) + '">' + period + ' dni</button>').join('') +
+    '</div></div>';
+  if (!count) {
+    view.innerHTML = toolbar + '<div class="panel"><h2>Dodaj pierwszy lek</h2><p class="muted">Wpisz dawkowanie i zapas, żeby obliczyć liczbę tabletek na 7 lub 14 dni.</p><button class="primary" data-add>+ Dodaj lek</button></div>';
+    return;
+  }
+  prepIndex = Math.min(prepIndex,count - 1);
+  const med = state.meds[prepIndex];
+  const name = escapeHtml(med.name);
+  const daily = med.times.length * med.dose;
+  const knownDose = daily > 0 && (!med.draft || med.id === 'lek-5');
+  const headline = knownDose ?
+    '<div class="prep-metrics"><p class="prep-count"><strong>' + daily * prepDays + '</strong> <small>szt.</small></p>' +
+    '<p class="prep-period">Do przygotowania na ' + prepDays + ' dni</p>' +
+    '<p class="prep-daily">Dziennie <strong>' + daily + ' szt.</strong></p></div>' : '';
+  let guidance = '<p class="notice"><strong>Do uzupełnienia</strong><br>' +
+    (knownDose ? 'Wpisz aktualny zapas w karcie leku.' : 'Wpisz dawkowanie i zapas w karcie leku.') + '</p>' +
+    '<div class="actions"><button data-edit="' + escapeHtml(med.id) + '">Uzupełnij dane leku</button></div>';
+  if (!med.draft) {
+    const {missing} = calculate(med,prepDays);
+    guidance = '<p>' + med.dose + ' tabl. o ' + med.times.join(', ') + ' każdego dnia</p>' +
+      '<p class="muted">W domu: ' + total(med) + ' tabl.</p>' +
+      (missing ? '<p class="notice">Do pełnego przygotowania brakuje ' + missing + ' tabl.</p>' : '');
+  }
+  view.innerHTML = toolbar + '<article class="prep-card" aria-label="Lek ' + (prepIndex + 1) + ' z ' + count + '">' +
+    '<div aria-live="polite"><h3>' + name + '</h3><p class="prep-strength">' + strength(med) + '</p>' +
+    headline + '</div>' +
+    editablePhoto(med) + '<div class="prep-guidance">' + guidance + '</div></article>' +
+    '<div class="prep-footer"><button data-prep-step="-1"' + (prepIndex === 0 ? ' disabled' : '') + '>← Poprzedni</button>' +
+    '<span class="prep-progress">Lek ' + (prepIndex + 1) + ' z ' + count + '</span>' +
+    '<button data-prep-step="1"' + (prepIndex === count - 1 ? ' disabled' : '') + '>Następny →</button></div>' +
+    (count > 1 ? '<p class="muted prep-hint">Przesuń zdjęcie w lewo lub w prawo, aby zmienić lek.</p>' : '');
+}
+function movePreparation(step) {
+  const next = prepIndex + step;
+  if (next < 0 || next >= state.meds.length) return false;
+  prepIndex = next;
+  renderPreparation();
+  return true;
+}
+view.addEventListener('touchstart', event => {
+  touchStart = null;
+  if (page !== 'prepare' || event.touches.length !== 1 || !event.target.closest('.prep-card') || event.target.closest('button:not(.photo-edit)')) return;
+  const point = event.touches[0];
+  touchStart = {x:point.clientX,y:point.clientY};
+}, {passive:true});
+view.addEventListener('touchend', event => {
+  if (!touchStart) return;
+  const point = event.changedTouches[0];
+  const dx = point.clientX - touchStart.x;
+  const dy = point.clientY - touchStart.y;
+  touchStart = null;
+  if (Math.abs(dx) >= 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+    lastPreparationSwipe = Date.now();
+    movePreparation(dx < 0 ? 1 : -1);
+  }
+}, {passive:true});
+view.addEventListener('touchcancel', () => { touchStart = null; }, {passive:true});
+function tabletStock(med) {
+  if (!med.draft) return String(total(med));
+  return med.boxes > 0 ? (med.boxes * med.pack) + ' w pełnych opak.' : 'Do wpisania';
+}
+const openMedicineInfo = new Set();
+function detailsFields(med, id) {
+  const notes = med.notes || {};
+  const heading = 'Informacje o leku ' + escapeHtml(med.name);
+  return '<section class="info-editor" aria-label="' + heading + '" data-info-editor="' + id + '">' +
+    '<h3>' + heading + '</h3><table class="info-detail-table" aria-label="' + heading + '"><tbody>' +
+    '<tr><th scope="row"><label for="info-purpose-' + id + '">Na co przyjmujesz lek</label></th>' +
+    '<td><input id="info-purpose-' + id + '" data-info-field="purpose" maxlength="160" value="' + escapeHtml(med.purpose || '') + '"></td></tr>' +
+    '<tr><th scope="row"><label for="info-started-' + id + '">Data rozpoczęcia</label></th>' +
+    '<td><input id="info-started-' + id + '" data-info-field="started" type="date" value="' + escapeHtml(notes.started || '') + '"></td></tr>' +
+    '<tr><th scope="row"><label for="info-instructions-' + id + '">Zalecenia lekarza</label></th>' +
+    '<td><textarea id="info-instructions-' + id + '" data-info-field="instructions" maxlength="1000">' + escapeHtml(notes.instructions || '') + '</textarea></td></tr>' +
+    '<tr><th scope="row"><label for="info-questions-' + id + '">Obserwacje i pytania</label></th>' +
+    '<td><textarea id="info-questions-' + id + '" data-info-field="questions" maxlength="1000">' + escapeHtml(notes.questions || '') + '</textarea></td></tr></tbody></table>' +
+    '<div class="actions"><button type="button" class="primary" data-save-info="' + id + '">Zapisz informacje</button></div><p data-info-status role="status"></p></section>';
+}
+function renderMedicineTable({today = false, request = false} = {}) {
+  const title = request ? 'Prośba o receptę' : today ? 'Dzisiaj · plan leków' : 'Moje leki';
+  const date = new Intl.DateTimeFormat('pl-PL',{dateStyle:'long'}).format(new Date());
+  const options = [30,60,90].map(day => '<option value="' + day + '"' + (day === days ? ' selected' : '') + '>' +
+    (day / 30) + (day === 30 ? ' miesiąc' : ' miesiące') + ' (' + day + ' dni)</option>').join('');
+  const meds = request && requestMedId ? state.meds.filter(med => med.id === requestMedId) : state.meds;
+  const layout = request ? 'list' : medicineLayout;
+  const layoutTools = request ? '' : '<div class="layout-tools"><div class="layout-switch" role="group" aria-label="Widok leków">' +
+    [['list','Lista'],['small','Małe kafelki'],['large','Duże kafelki']].map(([value,label]) =>
+      '<button data-layout="' + value + '" aria-pressed="' + (layout === value) + '">' + label + '</button>').join('') +
+    '</div><a class="button" href="#moje-leki" target="_blank" rel="noopener">Otwórz w nowej karcie ↗</a></div>';
+  const rows = meds.map(med => {
+    const id = escapeHtml(med.id);
+    const doses = today && !med.draft ? med.times.map(time => {
+      const confirmed = state.taken[localDay()]?.[med.id]?.includes(time);
+      return '<button data-dose="' + id + '" data-time="' + time + '" ' + (confirmed ? 'disabled' : '') + '>' + time + ' · ' + (confirmed ? 'Przyjęto' : 'Zapisz przyjęcie') + '</button>';
+    }).join('') : '';
+    const knownNeed = med.id === 'lek-5' && med.dose > 0;
+    const order = med.draft ? (knownNeed ? '<strong>Potrzeba: ' + days * med.dose * med.times.length + ' tabl.</strong><br>' : '') +
+      '<span class="muted">' + (knownNeed ? 'Uzupełnij zapas' : 'Uzupełnij dawkowanie i zapas') + '</span>' : (() => {
+        const {needed,missing,packs} = calculate(med,days);
+        return '<strong>' + (packs ? packs + ' opak. × ' + med.pack + ' tabl.' : '0 opak. do uzupełnienia') +
+          '</strong><br><span class="muted">Potrzeba: ' + needed + ' tabl. · brakuje: ' + missing + ' tabl.</span>';
+      })();
+    const daily = med.times.length * med.dose;
+    const coverage = !med.draft && daily > 0
+      ? '<strong class="coverage">Zapas na ' + Math.floor(total(med) / daily) + ' dni</strong>'
+      : '<span class="muted">Liczba dni do wyliczenia</span>';
+    const stock = med.draft && !(med.boxes > 0) ? '<span class="muted">Zapas do wpisania</span>' :
+      '<strong>' + med.boxes + ' pełne opak. · ' + tabletStock(med) + (med.draft ? '' : ' tabl.') +
+      '</strong><br><span class="muted">Luźne tabletki: ' + (med.draft ? 'do wpisania' : med.loose) + '</span>';
+    const expanded = openMedicineInfo.has(med.id);
+    const target = 'med-info-' + id;
+    const toggle = '<button type="button" class="info-toggle" data-toggle-info="' + id + '" aria-controls="' + target +
+      '" aria-expanded="' + expanded + '" aria-label="Informacje o leku ' + escapeHtml(med.name) +
+      '" title="Rozwiń lub zwiń informacje"><span aria-hidden="true">›</span></button>';
+    const details = detailsFields(med,id);
+    const visibility = expanded ? '' : ' hidden';
+    const name = '<strong>' + escapeHtml(med.name) + '</strong><div class="muted">' + strength(med) + '</div>' +
+      (med.purpose ? '<div>' + escapeHtml(med.purpose) + '</div>' : '') + toggle;
+    const dosage = (med.dose === null ? 'Dawka do wpisania' : '<strong>' + med.dose + (med.dose === 1 ? ' tabletka' : ' tabl.') + '</strong>') +
+      '<br>' + schedule(med);
+    const inventory = stock + '<div class="muted">W opakowaniu: ' + med.pack + ' tabl.</div>';
+    const actions = coverage + '<div class="actions">' + doses +
+      '<button class="primary" data-order-med="' + id + '"' + (med.draft ? ' disabled' : '') + '>Zamów na 2 miesiące</button>' +
+      '<button data-edit="' + id + '">' + (med.draft ? 'Uzupełnij dane' : 'Edytuj') + '</button></div>';
+    if (layout !== 'list') {
+      return '<li class="med-tile"><div class="tile-head">' + editablePhoto(med) + '<div>' + name +
+        '</div></div><dl class="tile-details"><div><dt>Dawkowanie</dt><dd>' + dosage +
+        '</dd></div><div><dt>Dzisiejszy stan leków</dt><dd>' + inventory +
+        '</dd></div><div><dt>Zamów lekarstwa</dt><dd>' + order + '</dd></div></dl><div class="tile-actions">' +
+        actions + '</div><div id= + target + ' + visibility + '>' + details + '</div></li>';
+    }
+    return '<tr role="row"><th scope="row" role="rowheader"><div class="table-med">' + editablePhoto(med) +
+      '<div>' + name + '</div></div></th>' +
+      '<td role="cell"><span class="mobile-label">Dawkowanie</span><div class="dose">' + dosage + '</div></td>' +
+      '<td role="cell"><span class="mobile-label">Dzisiejszy stan leków</span>' + inventory + '</td>' +
+      '<td role="cell"><span class="mobile-label">Zamów lekarstwa</span>' + order + '</td>' +
+      '<td role="cell"><span class="mobile-label">Działania</span>' + actions + '</td></tr>' +
+      '<tr role="row" class="info-row" id="' + target + '"' + visibility + '><td role="cell" colspan="5">' + details + '</td></tr>';
+  }).join('');
+  const listing = layout === 'list' ?
+    '<div class="unified-table-wrap"><table class="unified-table" role="table" aria-label="Leki, stan i zamówienie"><thead role="rowgroup"><tr role="row"><th scope="col">Lek</th><th scope="col">Dawkowanie</th><th scope="col">Dzisiejszy stan leków</th><th scope="col">Zamów lekarstwa</th><th scope="col">Działania</th></tr></thead><tbody role="rowgroup">' +
+    rows + '</tbody></table></div>' :
+    '<ul class="med-tiles ' + layout + '" role="list">' + rows + '</ul>';
+  return '<section class="panel unified-panel"><div class="top table-toolbar"><div><h2>' + title + '</h2><p class="muted">' + date +
+    '</p></div><div class="actions"><label>Okres zamówienia <select id="period">' + options +
+    '</select></label><button data-add class="primary">+ Dodaj lek</button></div></div>' +
+    layoutTools + (rows ? listing : '<p class="empty">Dodaj pierwszy lek, aby ułożyć harmonogram.</p>') +
+    (!request && rows ? '<div class="actions"><button class="primary" data-open-request>Przygotuj prośbę do przychodni</button></div>' : '') + '</section>';
+}
+function render() {
+  document.querySelectorAll('nav button').forEach(button => {
+    const active = button.dataset.view === page;
+    button.setAttribute('aria-current', active ? 'page' : 'false');
+    if (active) document.querySelector('#activeSection').textContent = button.lastChild.textContent.trim();
+  });
+  if (page === 'prepare') {
+    renderPreparation();
+  } else if (page === 'meds' || page === 'today') {
+    view.innerHTML = renderMedicineTable({today:page === 'today'});
+  } else if (page === 'request') {
+    const rows = state.meds.filter(med => !med.draft && (!requestMedId || med.id === requestMedId)).map(med => ({med,...calculate(med,days)}));
+    const needed = rows.filter(row => row.packs > 0);
+    const message = needed.length ? [
+      'Dzień dobry,', '',
+      'proszę o rozpatrzenie prośby o przedłużenie recepty na aktualnie stosowane leki na ' + days + ' dni.',
+      ...needed.map(({med,missing,packs}) => '• ' + med.name + ', ' + (typeof med.mg === 'number' ? med.mg + ' mg' : med.mg) + '. Przyjmuję ' + med.dose + ' tabl. o ' + med.times.join(', ') + '. Po uwzględnieniu zapasu brakuje ' + missing + ' tabl. Proszę o ' + packs + ' opak. po ' + med.pack + ' tabl.'),
+      '', 'Pozdrawiam'
+    ].join('\n') : '';
+    const enough = requestMedId && rows.length && !needed.length ?
+      '<p class="panel">Zapisany zapas wystarcza na ' + days + ' dni. Brak zapotrzebowania na kolejne opakowania.</p>' : '';
+    view.innerHTML = renderMedicineTable({request:true}) + enough +
+    '<section class="panel"><h2>Wiadomość do przychodni</h2><p class="muted">Wpisz adres uzgodniony z przychodnią. Po skopiowaniu treści otwórz Gmail, zaloguj się na konto Google i sprawdź wiadomość przed wysłaniem.</p><form id="mailForm"><label>E-mail przychodni<input id="clinic" type="email" placeholder="Adres podany przez przychodnię" value="' + escapeHtml(state.clinic) + '"></label><label>Treść do sprawdzenia i edycji<textarea id="message" placeholder="Wiadomość pojawi się, gdy zabraknie któregoś z dodanych leków.">' + escapeHtml(message) + '</textarea></label><div class="actions"><button class="primary" type="button" id="copy">Kopiuj treść</button><button>Otwórz Gmail</button></div></form></section>';
+  } else {
+    view.innerHTML = '<div class="grid"><section class="card"><h2>Pomiary</h2><p>Plan integracji obejmuje ciśnienie, glukozę, tętno, wagę i saturację. Wyniki będą mogły trafiać do historii pacjenta z kompatybilnych urządzeń.</p></section><section class="card"><h2>Opieka rodzinna</h2><p>Projekt przewiduje zaproszenie opiekuna i nadanie mu dostępu przez pacjenta do wybranych informacji o dawkach, zapasach lub pomiarach.</p></section><section class="card"><h2>Obsługa głosowa</h2><p>Projekt przewiduje przypomnienia oraz odczyt godzin przyjmowania i stanu zapasów.</p></section></div>';
+  }
+}
+const scanStatus = document.querySelector('#scanStatus');
+const scanText = document.querySelector('#scanText');
+const scanTextPanel = document.querySelector('#scanTextPanel');
+const scanButton = document.querySelector('#scanPhoto');
+const saveMedButton = document.querySelector('#saveMed');
+let scanRevision = 0;
+let ocrLibrary;
+let cardPhoto = '';
+
+function readPackageText(text) {
+  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const number = '\\d+(?:[.,]\\d+)?';
+  const unit = '(?:mg|mcg|[µμu]g|g|j\\.m\\.|IU)';
+  const dosePart = number + '\\s*' + unit;
+  const pattern = new RegExp('(?:' + dosePart + '\\s*\\+\\s*)*' + dosePart + '(?=\\s|[.,;+]|$)', 'gi');
+  const strengthLines = lines.map((line,index) => ({line,index,matches:[...line.matchAll(pattern)].filter(match =>
+    !/\+\s*$/.test(line.slice(0,match.index)) && !/^\s*\+/.test(line.slice(match.index+match[0].length)))}))
+    .filter(item => item.matches.length > 0);
+  const strengths = [...new Set(strengthLines.flatMap(item => item.matches.map(match => match[0]
+    .replace(/(\d)(?=[a-zµμ])/gi,'$1 ').replace(/\s*\+\s*/g,' + ').replace(/\s+/g,' '))))];
+  const relevant = strengthLines[0];
+  const brandOnly = line => {
+    const candidate = line.replace(/[®™©]+/g,'').trim();
+    if (!/^[\p{L}][\p{L}\p{N}-]{2,}(?:\s+[\p{L}\p{N}-]{2,}){0,2}$/u.test(candidate)) return '';
+    if (/tablet|kapsu|powlek|pharma|biofarm|rosuvastatin|allopurinol|lisinopril|amlodipin/i.test(candidate)) return '';
+    return candidate;
+  };
+  const above = relevant?.index > 0 ? brandOnly(lines[relevant.index-1]) : '';
+  const inline = relevant ? brandOnly(relevant.line.slice(0,relevant.matches[0].index)) : '';
+  const packs = [...new Set([...text.matchAll(/\b(\d{1,4})\s*(?:tabletek|tabletki|tabl\.|kapsułek|kapsulek)\b/gi)]
+    .map(match => Number(match[1])).filter(count => count > 0))];
+  return {name:inline || above, mg:strengths.length === 1 ? strengths[0] : '', pack:packs.length === 1 ? String(packs[0]) : ''};
+}
+
+function loadOcr() {
+  if (globalThis.Tesseract) return Promise.resolve(globalThis.Tesseract);
+  if (!ocrLibrary) {
+    ocrLibrary = new Promise((resolve,reject) => {
+      const script = document.createElement('script');
+      const timer = setTimeout(() => { script.remove(); reject(new Error('OCR timeout')); },10000);
+      script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js';
+      script.onload = () => { clearTimeout(timer); globalThis.Tesseract ? resolve(globalThis.Tesseract) : reject(new Error('OCR unavailable')); };
+      script.onerror = () => { clearTimeout(timer); script.remove(); reject(new Error('OCR unavailable')); };
+      document.head.append(script);
+    }).catch(error => { ocrLibrary = undefined; throw error; });
+  }
+  return ocrLibrary;
+}
+async function preparePhoto(file) {
+  const bitmap = await createImageBitmap(file);
+  const size = Math.max(bitmap.width,bitmap.height);
+  const canvas = document.createElement('canvas');
+  const scale = 1500 / size;
+  canvas.width = Math.max(1,Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1,Math.round(bitmap.height * scale));
+  const context = canvas.getContext('2d');
+  try {
+    context.fillStyle = '#fff';
+    context.fillRect(0,0,canvas.width,canvas.height);
+    context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+  } finally { bitmap.close(); }
+  return canvas;
+}
+async function scanPackage() {
+  const file = form.elements.photo.files[0];
+  if (!file) return;
+  const revision = ++scanRevision;
+  cardPhoto = '';
+  scanButton.hidden = true;
+  scanTextPanel.hidden = true;
+  saveMedButton.disabled = true;
+  scanStatus.textContent = 'Odczytuję front opakowania…';
+  let worker;
+  let timer;
+  const recognize = async () => {
+    const canvas = await preparePhoto(file);
+    if (revision !== scanRevision || !editor.open) return '';
+    cardPhoto = canvas.toDataURL('image/jpeg',.84);
+    if (typeof globalThis.TextDetector === 'function') {
+      try {
+        const blocks = await new globalThis.TextDetector().detect(canvas);
+        const text = blocks.map(item => item.rawValue).join('\n');
+        const read = readPackageText(text);
+        if (read.name && read.mg && read.pack) return text;
+      } catch {}
+    }
+    const ocr = await loadOcr();
+    if (revision !== scanRevision || !editor.open) return '';
+    worker = await ocr.createWorker('eng');
+    if (revision !== scanRevision || !editor.open) { await worker.terminate(); return ''; }
+    await worker.setParameters({tessedit_pageseg_mode:ocr.PSM.SPARSE_TEXT});
+    const result = await worker.recognize(canvas);
+    return result.data.text;
+  };
+  try {
+    const text = await Promise.race([
+      recognize(),
+      new Promise((_,reject) => {timer = setTimeout(() => reject(new Error('OCR timeout')),30000);})
+    ]);
+    if (revision !== scanRevision || !editor.open) return;
+    const values = readPackageText(text);
+    const updated = [];
+    for (const [field,label] of [['name','nazwę'],['mg','moc'],['pack','wielkość opakowania']]) {
+      if (values[field] && !form.elements[field].value.trim()) {
+        form.elements[field].value = values[field];
+        updated.push(label);
+      }
+    }
+    scanText.textContent = text.trim();
+    scanTextPanel.hidden = !scanText.textContent;
+    scanStatus.textContent = updated.length ?
+      'Odczytano: ' + updated.join(', ') + '. Porównaj pola z opakowaniem i wpisz dawkowanie.' :
+      'Brak pewnego odczytu nowych pól. Sprawdź tekst z opakowania lub uzupełnij pola ręcznie.';
+  } catch {
+    if (revision === scanRevision && editor.open) {
+      scanStatus.textContent = 'Nie udało się odczytać tekstu. Spróbuj przy lepszym świetle lub wpisz dane ręcznie. Silnik odczytu może wymagać internetu.';
+    }
+  } finally {
+    clearTimeout(timer);
+    if (worker) void worker.terminate().catch(() => {});
+    if (revision === scanRevision) {
+      scanRevision++;
+      saveMedButton.disabled = false;
+      scanButton.hidden = false;
+    }
+  }
+}
+form.elements.photo.addEventListener('change', scanPackage);
+scanButton.onclick = scanPackage;
+function edit(id) {
+  const med = state.meds.find(item => item.id === id);
+  editing = med?.id || '';
+  form.reset();
+  scanRevision++;
+  cardPhoto = '';
+  saveMedButton.disabled = false;
+  scanButton.hidden = true;
+  scanTextPanel.hidden = true;
+  scanStatus.textContent = 'Skieruj aparat na front opakowania, aby odczytać nazwę i moc.';
+  if (!med) {
+    for (const field of ['times','dose','pack']) form.elements[field].value = '';
+  }
+  editorStatus.textContent = '';
+  document.querySelector('#editorTitle').textContent = med ? 'Edytuj lek i zapas' : 'Dodaj lek';
+  document.querySelector('#removeMed').hidden = !med;
+  if (med) {
+    for (const field of ['name','mg','purpose','dose','pack','boxes','loose']) form.elements[field].value = med[field];
+    form.elements.times.value = med.times.join(', ');
+    form.elements.loose.value = med.loose ?? 0;
+    if (typeof med.mg === 'number') form.elements.mg.value += ' mg';
+    if (med.draft) {
+      form.elements.boxes.value = med.boxes > 0 ? med.boxes : '';
+    }
+  }
+  editor.showModal();
+}
+document.querySelector('nav').addEventListener('click', event => {
+  if (!event.target.dataset.view) return;
+  page = event.target.dataset.view;
+  requestMedId = '';
+  status.textContent = '';
+  render();
+});
+document.querySelector('#closeEditor').onclick = () => editor.close();
+document.querySelector('#removeMed').onclick = () => {
+  if (!confirm('Usunąć ten lek z listy?')) return;
+  if (save({...state, meds:state.meds.filter(med => med.id !== editing)})) { editor.close(); render(); }
+};
+form.addEventListener('invalid', event => {
+  const field = event.target.labels?.[0]?.textContent.trim();
+  editorStatus.textContent = field ? 'Sprawdź pole „' + field + '”.' : 'Sprawdź wymagane pola.';
+}, true);
+async function saveMedicine() {
+  if (saveMedButton.disabled) return;
+  editorStatus.textContent = '';
+  if (!form.reportValidity()) return;
+  const data = new FormData(form);
+  const old = state.meds.find(med => med.id === editing);
+  const times = [...new Set(data.get('times').split(',').map(time => time.trim()))].sort();
+  if (times.some(time => !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) { editorStatus.textContent = 'Wpisz godziny w formacie GG:MM, oddzielone przecinkiem.'; return; }
+  const name = data.get('name').trim();
+  if (!name) { editorStatus.textContent = 'Wpisz nazwę leku.'; return; }
+  const file = form.elements.photo.files[0];
+  let photo = old?.photo || '';
+  if (data.get('photoAction') === 'remove') photo = '';
+  else if (cardPhoto) photo = cardPhoto;
+  else if (file) {
+    if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size > 2000000) { editorStatus.textContent = 'Wybierz zdjęcie PNG, JPEG lub WebP do 2 MB.'; return; }
+    try {
+      photo = await new Promise((resolve,reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    } catch { editorStatus.textContent = 'Nie udało się odczytać zdjęcia.'; return; }
+  }
+  const med = {id:old ? old.id : (globalThis.crypto?.randomUUID?.() || String(Date.now())), name, purpose:data.get('purpose').trim(), times, photo, mg:data.get('mg').trim()};
+  if (old?.notes) med.notes = old.notes;
+  for (const field of ['dose','pack','boxes']) med[field] = Number(data.get(field));
+  med.loose = Number(data.get('loose') || 0);
+  const meds = old ? state.meds.map(item => item.id === old.id ? med : item) : [...state.meds,med];
+  if (save({...state,meds})) { editor.close(); render(); status.textContent = storageNotice.hidden ? 'Zapisano lek i aktualny zapas.' : 'Zaktualizowano lek w otwartej aplikacji. Pobierz kopię, aby zachować zmiany.'; }
+  else alert(status.textContent);
+}
+document.querySelector('#saveMed').onclick = saveMedicine;
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  void saveMedicine();
+});
+form.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || !event.target.matches('input:not([type="file"])')) return;
+  event.preventDefault();
+  void saveMedicine();
+});
+view.addEventListener('change', event => {
+  if (event.target.id === 'period') { days = Number(event.target.value); render(); view.querySelector('#period').focus(); }
+  if (event.target.id === 'clinic' && event.target.validity.valid) save({...state,clinic:event.target.value.trim()});
+});
+view.addEventListener('submit', event => {
+  if (event.target.id !== 'mailForm') return;
+  event.preventDefault();
+  const address = document.querySelector('#clinic').value.trim();
+  const url = new URL('https://mail.google.com/mail/');
+  url.search = new URLSearchParams({view:'cm',fs:'1',to:address,su:'Prośba o przedłużenie recepty'});
+  window.open(url.toString(),'_blank','noopener,noreferrer');
+  status.textContent = 'Wklej skopiowaną treść w Gmailu i sprawdź adres przed wysłaniem.';
+});
+view.addEventListener('click', async event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if ('toggleInfo' in button.dataset) {
+    const id = button.dataset.toggleInfo;
+    const panel = document.getElementById(button.getAttribute('aria-controls'));
+    const expanded = panel.hidden;
+    panel.hidden = !expanded;
+    if (expanded) openMedicineInfo.add(id);
+    else openMedicineInfo.delete(id);
+    button.setAttribute('aria-expanded', String(expanded));
+    button.textContent = expanded ? '▴ Zwiń informacje' : '▾ Więcej informacji';
+    return;
+  }
+  if ('saveInfo' in button.dataset) {
+    const id = button.dataset.saveInfo;
+    const panel = button.closest('[data-info-editor]');
+    const value = field => panel.querySelector('[data-info-field="' + field + '"]').value.trim();
+    const purpose = value('purpose');
+    const notes = {started:value('started'),instructions:value('instructions'),questions:value('questions')};
+    const meds = state.meds.map(med => med.id === id ? {...med,purpose,notes} : med);
+    save({...state,meds});
+    render();
+    const currentPanel = document.getElementById('med-info-' + id);
+    currentPanel.querySelector('[data-info-status]').textContent = storageNotice.hidden ?
+      'Zapisano informacje.' : 'Zaktualizowano informacje. Pobierz kopię, aby zachować zmiany.';
+    currentPanel.querySelector('[data-save-info]').focus();
+    return;
+  }
+  if (button.dataset.layout) {
+    medicineLayout = button.dataset.layout;
+    try { localStorage.setItem('moj-opiekun-widok-lekow', medicineLayout); } catch {}
+    render();
+    view.querySelector('[data-layout="' + medicineLayout + '"]').focus();
+    return;
+  }
+  if (button.dataset.orderMed) {
+    requestMedId = button.dataset.orderMed;
+    days = 60;
+    page = 'request';
+    render();
+    view.querySelector('#mailForm input').focus();
+    return;
+  }
+  if ('openRequest' in button.dataset) {
+    document.querySelector('nav [data-view="request"]').click();
+    document.querySelector('#mailForm input').focus();
+    return;
+  }
+  if (button.dataset.prepPeriod) {
+    prepDays = Number(button.dataset.prepPeriod);
+    renderPreparation();
+    view.querySelector('[data-prep-period="' + prepDays + '"]').focus();
+    return;
+  }
+  if (button.dataset.prepStep) {
+    const step = Number(button.dataset.prepStep);
+    if (movePreparation(step)) {
+      const sameDirection = view.querySelector('[data-prep-step="' + step + '"]');
+      const reverse = view.querySelector('[data-prep-step="' + (-step) + '"]');
+      (sameDirection.disabled ? reverse : sameDirection).focus();
+    }
+  }
+  if ('add' in button.dataset) edit('');
+  if (button.dataset.edit && !(page === 'prepare' && Date.now() - lastPreparationSwipe < 400)) {
+    edit(button.dataset.edit);
+  }
+  if (button.id === 'copy') {
+    const message = document.querySelector('#message');
+    if (!message.value.trim()) { status.textContent = 'Pole treści jest puste.'; return; }
+    message.select();
+    try { await navigator.clipboard.writeText(message.value); status.textContent = 'Skopiowano treść wiadomości.'; }
+    catch { status.textContent = document.execCommand('copy') ? 'Skopiowano treść wiadomości.' : 'Zaznaczono wiadomość. Skopiuj ją klawiszami Ctrl+C.'; }
+  }
+  if (button.dataset.dose) {
+    const med = state.meds.find(item => item.id === button.dataset.dose);
+    const day = localDay();
+    const dayLog = state.taken[day] || {};
+    const takenTimes = dayLog[med.id] || [];
+    if (takenTimes.includes(button.dataset.time)) return;
+    if (total(med) < med.dose) { status.textContent = 'Wpisany zapas jest za mały. Sprawdź i popraw go w zakładce Moje leki.'; return; }
+    const opened = Math.max(0, Math.ceil((med.dose - med.loose) / med.pack));
+    const updated = {...med,boxes:med.boxes-opened,loose:med.loose+opened*med.pack-med.dose};
+    const meds = state.meds.map(item => item.id === med.id ? updated : item);
+    const taken = {...state.taken,[day]:{...dayLog,[med.id]:[...takenTimes,button.dataset.time]}};
+    if (save({...state,meds,taken})) { render(); status.textContent = 'Zapisano przyjęcie i zaktualizowano zapas.'; }
+  }
+});
+render();
+</script>
+</html>
