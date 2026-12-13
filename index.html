@@ -281,6 +281,15 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 .purchase-entry .purchase-action{min-width:66px;height:36px;border-radius:8px;padding:0 9px;font-size:.81rem;font-weight:650}
 @media(max-width:600px){.purchase-entry .purchase-existing{flex-basis:100%}.purchase-entry .purchase-record{grid-template-columns:104px 62px}.purchase-entry .purchase-record-actions{grid-column:1/-1}}
 .count-history .count-actions{text-align:right;white-space:nowrap}
+.request-check{display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.request-check input{width:18px;height:18px;accent-color:#424fd3}
+.request-panel .request-controls{margin-bottom:14px}
+.request-panel table{min-width:0}
+@media print{
+.sidebar,.context-bar,.backup-panel,#status,#storageNotice,.request-controls,.request-email{display:none!important}
+.shell{display:block}main{padding:0}.request-panel{border:0;box-shadow:none;padding:0}
+.request-panel>h2{display:none}#request-print .scroll{overflow:visible}
+}
 </style>
 <section id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
 <div class="entry-card">
@@ -379,6 +388,8 @@ const editor = document.querySelector('#editor');
 const form = document.querySelector('#medForm');
 let page = 'prepare', editing = '', days = 60;
 let requestMedId = '';
+const selectedForRequest = new Set();
+let patientName = '';
 let medicineLayout = 'list';
 let lastPreparationSwipe = 0;
 try {
@@ -766,6 +777,10 @@ function renderMedicineTable({today = false, request = false} = {}) {
       ' tabl.</strong><br>Odjęto w tym miesiącu: ' + (monthly.get(med.id) || 0) + ' tabl.</div>' : '';
     const inventory = stock + '<div class="muted">W opakowaniu: ' + med.pack + ' tabl.</div>' +
       (stockDate ? '<small>Aktualizacja zapasu: <time datetime="' + stockDate + '">' + stockDate + '</time></small>' : '') + consumption;
+    const selectable = !med.draft && calculate(med,days).packs > 0;
+    const selection = '<label class="request-check"><input type="checkbox" data-request-med="' + id + '" aria-label="Wybierz do prośby: ' +
+      escapeHtml(med.name) + '"' + (selectable && selectedForRequest.has(med.id) ? ' checked' : '') +
+      (selectable ? '' : ' disabled') + '><span class="mobile-label">Do prośby</span></label>';
     const actions = coverage + '<div class="actions">' +
       '<button class="primary" data-order-med="' + id + '"' + (med.draft ? ' disabled' : '') + '>Zamów</button>' +
       '<button data-edit="' + id + '">' + (med.draft ? 'Uzupełnij dane' : 'Edytuj') + '</button></div>';
@@ -774,7 +789,7 @@ function renderMedicineTable({today = false, request = false} = {}) {
         '</div></div><dl class="tile-details"><div><dt>Dawkowanie</dt><dd>' + dosage +
         '</dd></div><div><dt>Dzisiejszy stan leków</dt><dd>' + inventory +
         '</dd></div></dl><div class="tile-actions">' + actions + '</div>' +
-        '<div class="tile-order"><strong>Ile opakowań potrzeba</strong><br>' + order + '</div>' +
+        '<div class="tile-order"><strong>Ile opakowań potrzeba</strong><br>' + order + selection + '</div>' +
         toggle + '<div id="' + target + '"' + visibility + '>' + details + '</div></li>';
     }
     return '<tr role="row"><th scope="row" role="rowheader"><div class="table-med">' + editablePhoto(med) +
@@ -782,18 +797,18 @@ function renderMedicineTable({today = false, request = false} = {}) {
       '<td role="cell"><span class="mobile-label">Dawkowanie</span><div class="dose">' + dosage + '</div></td>' +
       '<td role="cell"><span class="mobile-label">Dzisiejszy stan leków</span>' + inventory + '</td>' +
       '<td role="cell"><span class="mobile-label">Działania</span>' + actions + '</td>' +
-      '<td role="cell"><span class="mobile-label">Ile opakowań potrzeba</span>' + order + '</td></tr>' +
-      '<tr role="row" class="info-row" id="' + target + '"' + visibility + '><td role="cell" colspan="5">' + details + '</td></tr>';
+      '<td role="cell"><span class="mobile-label">Ile opakowań potrzeba</span>' + order + '</td><td class="request-check-cell" role="cell">' + selection + '</td></tr>' +
+      '<tr role="row" class="info-row" id="' + target + '"' + visibility + '><td role="cell" colspan="6">' + details + '</td></tr>';
   }).join('');
   const listing = layout === 'list' ?
-    '<div class="unified-table-wrap"><table class="unified-table" role="table" aria-label="Leki, stan i zamówienie"><thead role="rowgroup"><tr role="row"><th scope="col">Lek</th><th scope="col">Dawkowanie</th><th scope="col">Dzisiejszy stan leków</th><th scope="col">Działania</th><th scope="col">Ile opakowań potrzeba</th></tr></thead><tbody role="rowgroup">' +
+    '<div class="unified-table-wrap"><table class="unified-table" role="table" aria-label="Leki, stan i zamówienie"><thead role="rowgroup"><tr role="row"><th scope="col">Lek</th><th scope="col">Dawkowanie</th><th scope="col">Dzisiejszy stan leków</th><th scope="col">Działania</th><th scope="col">Ile opakowań potrzeba</th><th scope="col">Do prośby</th></tr></thead><tbody role="rowgroup">' +
     rows + '</tbody></table></div>' :
     '<ul class="med-tiles ' + layout + '" role="list">' + rows + '</ul>';
   return '<section class="panel unified-panel"><div class="top table-toolbar"><div><h2>' + title + '</h2><p class="muted">' + date +
     '</p></div><div class="actions"><label>Okres zamówienia <select id="period">' + options +
     '</select></label><button data-add class="primary">+ Dodaj lek</button></div></div>' +
     layoutTools + (today ? '<p class="muted"><strong>' + month + '</strong> · Zapas szacowany według dawkowania. Minione dni rozliczają się automatycznie.</p>' : '') + (rows ? listing : '<p class="empty">Dodaj pierwszy lek, aby ułożyć harmonogram.</p>') +
-    (!request && rows ? '<div class="actions"><button class="primary" data-open-request>Przygotuj prośbę do przychodni</button></div>' : '') + '</section>';
+    (!request && rows ? '<div class="actions"><button class="primary" data-open-request>Przygotuj listę zaznaczonych leków</button></div>' : '') + '</section>';
 }
 // Inventory follows the recorded daily schedule for completed local dates.
 function reconcileStock(today) {
@@ -825,6 +840,22 @@ function reconcileStock(today) {
   });
   if (changed) save({...state,meds,deductions});
 }
+function requestedMedicines() {
+  return state.meds.filter(med => !med.draft && (requestMedId ? med.id === requestMedId : selectedForRequest.has(med.id)))
+    .map(med => ({med,...calculate(med,days)})).filter(row => row.packs > 0);
+}
+function requestMessage(rows) {
+  return ['Dzień dobry,','', 'Proszę o przedłużenie recepty na ' + days + ' dni.',
+    'Pacjent: ' + patientName.trim(), '', ...rows.map(({med,packs}) =>
+      '• ' + med.name + ', ' + (typeof med.mg === 'number' ? med.mg + ' mg' : med.mg) + ' — ' + packs + ' opak.'),'','Pozdrawiam'].join('\n');
+}
+function requirePatientName() {
+  if (patientName.trim()) return true;
+  view.querySelector('#patientName')?.reportValidity();
+  view.querySelector('#patientName')?.focus();
+  status.textContent = 'Wpisz imię i nazwisko pacjenta.';
+  return false;
+}
 function render() {
   renderedDay = localDay();
   reconcileStock(renderedDay);
@@ -838,18 +869,22 @@ function render() {
   } else if (page === 'meds' || page === 'today') {
     view.innerHTML = renderMedicineTable({today:page === 'today'});
   } else if (page === 'request') {
-    const rows = state.meds.filter(med => !med.draft && (!requestMedId || med.id === requestMedId)).map(med => ({med,...calculate(med,days)}));
-    const needed = rows.filter(row => row.packs > 0);
-    const message = needed.length ? [
-      'Dzień dobry,', '',
-      'proszę o rozpatrzenie prośby o przedłużenie recepty na aktualnie stosowane leki na ' + days + ' dni.',
-      ...needed.map(({med,missing,packs}) => '• ' + med.name + ', ' + (typeof med.mg === 'number' ? med.mg + ' mg' : med.mg) + '. Przyjmuję ' + med.dose + ' tabl. o ' + med.times.join(', ') + '. Po uwzględnieniu zapasu brakuje ' + missing + ' tabl. Proszę o ' + packs + ' opak. po ' + med.pack + ' tabl.'),
-      '', 'Pozdrawiam'
-    ].join('\n') : '';
-    const enough = requestMedId && rows.length && !needed.length ?
-      '<p class="panel">Zapisany zapas wystarcza na ' + days + ' dni. Brak zapotrzebowania na kolejne opakowania.</p>' : '';
-    view.innerHTML = renderMedicineTable({request:true}) + enough +
-    '<section class="panel"><h2>Wiadomość do przychodni</h2><p class="muted">Wpisz adres uzgodniony z przychodnią. Po skopiowaniu treści otwórz Gmail, zaloguj się na konto Google i sprawdź wiadomość przed wysłaniem.</p><form id="mailForm"><label>E-mail przychodni<input id="clinic" type="email" placeholder="Adres podany przez przychodnię" value="' + escapeHtml(state.clinic) + '"></label><label>Treść do sprawdzenia i edycji<textarea id="message" placeholder="Wiadomość pojawi się, gdy zabraknie któregoś z dodanych leków.">' + escapeHtml(message) + '</textarea></label><div class="actions"><button class="primary" type="button" id="copy">Kopiuj treść</button><button>Otwórz Gmail</button></div></form></section>';
+    const rows = requestedMedicines();
+    const lines = rows.map(({med,packs}) => '<tr><th scope="row">' + escapeHtml(med.name) + '</th><td>' + strength(med) +
+      '</td><td>' + packs + '</td></tr>').join('');
+    view.innerHTML = '<section class="panel request-panel"><h2>Prośba o receptę</h2>' +
+      '<div class="request-controls"><label>Imię i nazwisko pacjenta<input id="patientName" required maxlength="120" autocomplete="off" value="' +
+      escapeHtml(patientName) + '"></label></div>' +
+      '<div id="request-print"><h3>Lista leków do lekarza</h3><p>Pacjent: <strong id="printedPatient">' +
+      escapeHtml(patientName.trim() || 'Do uzupełnienia') + '</strong> · Okres: ' + days + ' dni</p>' +
+      (lines ? '<div class="scroll"><table aria-label="Lista leków do lekarza"><thead><tr><th scope="col">Lek</th><th scope="col">Moc</th><th scope="col">Liczba opakowań</th></tr></thead><tbody>' +
+        lines + '</tbody></table></div>' : '<p class="muted">Zaznacz leki wymagające uzupełnienia w zakładce „Moje leki”.</p>') + '</div>' +
+      '<div class="actions request-controls"><button type="button" data-request-back>Wróć do listy leków</button>' +
+      '<button class="primary" type="button" data-print-request' + (lines ? '' : ' disabled') + '>Drukuj listę</button></div></section>' +
+      (lines ? '<section class="panel request-email"><h3>Wyślij e-mailem</h3><form id="mailForm"><label>E-mail przychodni<input id="clinic" type="email" placeholder="Adres podany przez przychodnię" value="' +
+        escapeHtml(state.clinic) + '"></label><label>Treść wiadomości<textarea id="message">' + escapeHtml(requestMessage(rows)) +
+        '</textarea></label><div class="actions"><button type="button" id="copy">Kopiuj treść</button><button type="submit">Otwórz Gmail</button></div></form>' +
+        '<p class="muted">Skopiuj treść, otwórz Gmail i wklej wiadomość przed wysłaniem.</p></section>' : '');
   } else {
     view.innerHTML = '<div class="grid"><section class="card"><h2>Pomiary</h2><p>Plan integracji obejmuje ciśnienie, glukozę, tętno, wagę i saturację. Wyniki będą mogły trafiać do historii pacjenta z kompatybilnych urządzeń.</p></section><section class="card"><h2>Opieka rodzinna</h2><p>Projekt przewiduje zaproszenie opiekuna i nadanie mu dostępu przez pacjenta do wybranych informacji o dawkach, zapasach lub pomiarach.</p></section><section class="card"><h2>Obsługa głosowa</h2><p>Projekt przewiduje przypomnienia oraz odczyt godzin przyjmowania i stanu zapasów.</p></section></div>';
   }
@@ -1076,13 +1111,26 @@ view.addEventListener('toggle', event => {
   const panel = event.target.closest('[data-info-editor]');
   if (panel) purchaseCalendarState(panel.dataset.infoEditor).open = event.target.open;
 }, true);
+view.addEventListener('input', event => {
+  if (event.target.id !== 'patientName') return;
+  patientName = event.target.value;
+  view.querySelector('#printedPatient').textContent = patientName.trim() || 'Do uzupełnienia';
+  const message = view.querySelector('#message');
+  if (message) message.value = requestMessage(requestedMedicines());
+});
 view.addEventListener('change', event => {
+  if (event.target.dataset.requestMed) {
+    if (event.target.checked) selectedForRequest.add(event.target.dataset.requestMed);
+    else selectedForRequest.delete(event.target.dataset.requestMed);
+    return;
+  }
   if (event.target.id === 'period') { days = Number(event.target.value); render(); view.querySelector('#period').focus(); }
   if (event.target.id === 'clinic' && event.target.validity.valid) save({...state,clinic:event.target.value.trim()});
 });
 view.addEventListener('submit', event => {
   if (event.target.id !== 'mailForm') return;
   event.preventDefault();
+  if (!requirePatientName()) return;
   const address = document.querySelector('#clinic').value.trim();
   const url = new URL('https://mail.google.com/mail/');
   url.search = new URLSearchParams({view:'cm',fs:'1',to:address,su:'Prośba o przedłużenie recepty'});
@@ -1253,7 +1301,15 @@ view.addEventListener('click', async event => {
     requestMedId = button.dataset.orderMed;
     page = 'request';
     render();
-    view.querySelector('#mailForm input').focus();
+    view.querySelector('#patientName')?.focus();
+    return;
+  }
+  if ('requestBack' in button.dataset) {
+    document.querySelector('nav [data-view="meds"]').click();
+    return;
+  }
+  if ('printRequest' in button.dataset) {
+    if (requirePatientName() && requestedMedicines().length) window.print();
     return;
   }
   if ('openRequest' in button.dataset) {
@@ -1280,6 +1336,7 @@ view.addEventListener('click', async event => {
     edit(button.dataset.edit);
   }
   if (button.id === 'copy') {
+    if (!requirePatientName()) return;
     const message = document.querySelector('#message');
     if (!message.value.trim()) { status.textContent = 'Pole treści jest puste.'; return; }
     message.select();
