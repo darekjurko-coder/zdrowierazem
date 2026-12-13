@@ -3,6 +3,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zdrowie Razem</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <style>
 :root{color:#19332f;background:#f3f6f3;font:17px system-ui;--green:#11584a;--line:#dce7e1}*{box-sizing:border-box}body{margin:0}header{background:#fff;border-bottom:1px solid var(--line)}.bar,main{max-width:1120px;margin:auto;padding:20px 24px}.bar{display:flex;align-items:center;justify-content:space-between;gap:12px}.brand{font-weight:800}.mark{background:var(--green);color:white;padding:6px 10px;border-radius:9px;margin-right:8px}.muted,small{color:#48635b}.hero{padding:28px 30px;background:#164f43;color:#fff;border-radius:22px;margin:12px 0 22px}.hero p{color:#d9ede3;margin-bottom:0}h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(30px,5vw,47px);letter-spacing:-.05em}h2{font-size:25px}nav,.actions,.slots{display:flex;flex-wrap:wrap;gap:9px}nav{margin-bottom:20px}button,.button{font:inherit;font-weight:650;border:1px solid var(--line);border-radius:11px;padding:10px 15px;background:#fff;color:var(--green);cursor:pointer;text-decoration:none;display:inline-block}button[aria-selected=true],.primary{background:var(--green);color:#fff;border-color:var(--green)}button:disabled{opacity:.55;cursor:default}:focus-visible{outline:3px solid #bc6819;outline-offset:3px}.panel,.card{background:white;border:1px solid var(--line);border-radius:18px;padding:20px;margin-bottom:13px}.top,.med{display:flex;align-items:center;justify-content:space-between;gap:14px}.med{justify-content:flex-start;align-items:flex-start}.med>div:last-child{flex:1}.photo,.placeholder{width:90px;height:82px;border-radius:12px;object-fit:contain;background:#e6efe7}.placeholder{display:grid;place-items:center;color:#426759;font-size:33px}.stock{margin:12px 0;font-weight:700}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.grid .card{margin:0}label{display:grid;gap:5px;font-weight:650}input,textarea,select{width:100%;font:inherit;padding:9px;border:1px solid #aebfb7;border-radius:8px;color:inherit;background:#fff}textarea{min-height:145px}form .actions,.panel .actions{margin-top:14px}dialog{border:1px solid var(--line);border-radius:18px;width:min(620px,96vw);max-height:92vh;color:inherit;padding:22px}dialog::backdrop{background:#102b27aa}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;min-width:560px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line)}.notice{margin:12px 0;padding:10px 14px;border-radius:9px;background:#f7ecd9;color:#623b14}.empty{padding:18px 0}.sr{position:absolute;left:-10000px}@media(max-width:680px){.grid{grid-template-columns:1fr}.bar,main{padding:14px}.hero{padding:21px}.bar small{max-width:120px}.top{align-items:flex-start}.photo,.placeholder{width:62px;height:62px}}
 .med-list{list-style:none;padding:0;margin:12px 0;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
@@ -342,12 +344,27 @@ main{max-width:1480px;padding-top:clamp(20px,3vw,34px)}
 #lab-import [data-lab-file-status]{margin:8px 0 0;font-size:.85rem;color:var(--muted)}
 .lab-file{align-items:center;justify-content:space-between;padding:8px 11px;border-bottom:1px solid var(--line)}
 .lab-file-actions button{font-size:.82rem;padding:5px 8px}
-.facility-map-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-top:12px}
-.facility-list{display:grid;gap:8px}.facility-card{padding:10px;border:1px solid var(--line);border-radius:10px}
-.facility-card.current{border-color:#b3bff3;background:#f8faff}
-.facility-card h3,.facility-card p{margin:0 0 5px}
-.facility-card .actions{margin-top:8px}
-.facility-map{width:100%;height:380px;border:1px solid var(--line);border-radius:10px;background:#eef2fb}
+
+.facility-browser{padding:clamp(12px,2vw,24px)}
+.facility-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.facility-heading h2{margin-bottom:4px}.facility-heading p{margin:0}
+.facility-map-grid{display:grid;grid-template-columns:minmax(245px,300px) minmax(0,1fr);gap:14px}
+.facility-sidebar{display:flex;flex-direction:column;min-width:0;height:clamp(520px,72vh,820px);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.facility-filters{display:grid;gap:9px;padding:13px;border-bottom:1px solid var(--line);background:#f7f9ff}
+.facility-filters label{font-size:.85rem}.facility-filters input,.facility-filters select{min-width:0}
+.facility-count-row{display:flex;gap:6px;align-items:center;justify-content:space-between;font-size:.81rem}
+.facility-count-row button,.facility-heading button{font-size:.81rem;padding:6px 9px}
+.facility-list{display:grid;gap:8px;align-content:start;overflow:auto;min-height:0;padding:10px}
+.facility-card{padding:9px;border:1px solid var(--line);border-radius:10px;font-size:.86rem;overflow-wrap:anywhere}
+.facility-card.current{border-color:#8194e4;background:#f1f4ff}
+.facility-card p{margin:4px 0}.facility-result-title{border:0;background:transparent;text-align:left;padding:0;color:#253f9d;font-size:.9rem}
+.facility-result-details .actions{align-items:center;margin-top:8px}.facility-result-details button{font-size:.76rem;padding:5px 8px}
+.facility-map{width:100%;height:clamp(520px,72vh,820px);border:1px solid var(--line);border-radius:14px;background:#edf2f7;z-index:0}
+.facility-source{font-size:.79rem;margin:10px 0 0}
+.zr-map-marker{display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#3454bb;color:#fff;box-shadow:0 2px 6px #19326155;font:bold 17px system-ui}
+.zr-map-marker.cluster{background:#304090;font-size:12px}.zr-map-marker.active{background:#a4421c}
+.facility-map .leaflet-popup-content button{display:block;text-align:left;padding:5px 8px;margin:3px 0;font-size:12px}
+@media(max-width:850px){.facility-sidebar{height:auto}.facility-list{max-height:300px}.facility-map{height:55vh;min-height:300px}}
 .facility-contacts{display:flex;flex-wrap:wrap;gap:4px 10px}.facility-contacts a{color:#3149a3}
 .clinic-header{background:#edf1ff;color:#253673;border-radius:8px;padding:5px 9px;font-size:.78rem;line-height:1.35;max-width:320px;overflow-wrap:anywhere}
 .facility-custom{margin-top:10px}.facility-custom summary{cursor:pointer;font-weight:650}.facility-custom form{margin-top:8px}
@@ -1211,16 +1228,12 @@ function healthSection(kind) {
     '<th scope="col">Działania</th></tr></thead><tbody>' + rows + '</tbody></table></div>' :
     '<p class="muted">Brak zapisanych wpisów.</p>') + '</details></section>';
 }
-const facilityTypes = {hospital:'Szpital',clinic:'Przychodnia',diagnostics:'Punkt diagnostyczny'};
-const facilityTests = {poz:'Lekarz rodzinny / POZ',lab:'Badania krwi',xray:'RTG (rentgen)',usg:'USG',ct:'Tomografia komputerowa (TK)',mammography:'Mammografia',endoscopy:'Endoskopia',eeg:'EEG'};
 const facilities = [
   {id:'wrzesin',name:'Szpital na Wrzesinie',address:'al. Armii Krajowej 2/4, 05-800 Pruszków',types:['hospital','diagnostics'],tests:['lab','xray','usg','ct','mammography','endoscopy','eeg'],email:'sekretariat@szpitalnawrzesinie.pl',phones:['22 755 36 00','572 664 504'],source:'https://szpitalnawrzesinie.pl/kontakt'},
   {id:'dom-med',name:'Przychodnia DOM MED',address:'ul. Kubusia Puchatka 11, 05-800 Pruszków',types:['clinic'],tests:['poz'],email:'dlapacjenta@dommed.pl',phones:['22 506 50 98'],source:'https://dommed.pl/kontakt-z-przychodnia-ekontak/'},
   {id:'alab-armii',name:'ALAB · Punkt Pobrań',address:'ul. Armii Krajowej 46, 05-800 Pruszków',types:['diagnostics'],tests:['lab'],email:'',phones:['22 349 60 12','22 349 11 09'],source:'https://www.alab.pl/punkty-pobran/pruszkow/punkt-pobran-pruszkow-alab-ul-armii-krajowej-46'},
   {id:'alab-prusa',name:'ALAB · Punkt Pobrań',address:'ul. Bolesława Prusa 93, 05-802 Pruszków',types:['diagnostics'],tests:['lab'],email:'',phones:['22 349 60 12','22 729 97 04'],source:'https://www.alab.pl/punkty-pobran/pruszkow/punkt-pobran-pruszkow-alab-ul-boleslawa-prusa-93'}
 ];
-const facilityFilters = {type:'',test:''};
-let mapFacilityId = '';
 function facilityContact(item) {
   const links = item.phones.map(phone => '<a href="tel:' + phone.replace(/[^+\d]/g,'') + '">' + escapeHtml(phone) + '</a>');
   if (item.email) links.push('<a href="mailto:' + encodeURIComponent(item.email) + '">' + escapeHtml(item.email) + '</a>');
@@ -1233,37 +1246,208 @@ function renderClinicHeader() {
   header.innerHTML = item ? '<strong>' + escapeHtml(item.name) + '</strong><div>' + escapeHtml(item.address) +
     '</div>' + facilityContact(item) : '';
 }
+const facilityTypes = {hospital:'Szpitale',clinic:'Przychodnie',diagnostics:'Diagnostyka'};
+const facilityTests = ['POZ','Badania krwi','USG','RTG','Tomografia komputerowa (TK)','Rezonans magnetyczny (MR)','Mammografia','Endoskopia','PET','Densytometria','EEG'];
+const facilityFilters = {query:'',city:'',type:'',test:''};
+let mapFacilityId = '';
+let mapPlaces, mapLoad, facilityLeaflet, facilityMarkers;
+let facilityPageSize = 30;
+let facilityFilteredPoints = [];
+const facilityNormalize = value => String(value || '').toLocaleLowerCase('pl').normalize('NFD')
+  .replace(/\p{Diacritic}/gu,'').replace(/ł/g,'l');
+const facilityAliases = {'Badania krwi':['Punkt pobrań','Laboratorium','Badania krwi']};
+const facilityQueryAliases = {tk:'tomografia',mr:'rezonans',mri:'rezonans',rentgen:'rtg',cukier:'badania krwi'};
+
+function facilityNavigation(item) {
+  return 'https://www.google.com/maps/search/?api=1&query=' +
+    encodeURIComponent([item.address,item.city,'Polska'].filter(Boolean).join(', '));
+}
+
+function loadFacilityData() {
+  if (mapLoad) return mapLoad;
+  mapLoad = fetch('./placowki-mazowieckie.json.gz').then(async response => {
+    if (!response.ok) throw new Error('Dane placówek');
+    const data = await response.arrayBuffer();
+    const bytes = new Uint8Array(data);
+    if (bytes[0] !== 31 || bytes[1] !== 139) return JSON.parse(new TextDecoder().decode(bytes));
+    const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Response(stream).json();
+  }).then(rows => {
+    const originalTests = {poz:'POZ',lab:'Badania krwi',xray:'RTG',usg:'USG',ct:'Tomografia komputerowa (TK)',
+      mammography:'Mammografia',endoscopy:'Endoskopia',eeg:'EEG'};
+    const verifiedSites = {
+      wrzesin:{lat:52.15917,lon:20.81891},
+      'dom-med':{registryId:'rp-435440-z',lat:52.16129,lon:20.79842},
+      'alab-armii':{registryId:'rp-11269653-k',lat:52.16184,lon:20.80656},
+      'alab-prusa':{registryId:'rp-11195057-k',lat:52.15526,lon:20.79652}
+    };
+    for (const original of facilities) {
+      const {registryId,lat,lon} = verifiedSites[original.id];
+      const match = rows.find(item => item.id === registryId);
+      if (match) {
+        Object.assign(match,{id:original.id,lat,lon});
+        match.name = original.name;
+        match.source = original.source;
+        match.phones = original.phones;
+        match.email = original.email;
+        match.types = [...new Set([...match.types,...original.types])];
+        match.tests = [...new Set([...match.tests,...original.tests.map(test => originalTests[test])])];
+      } else {
+        rows.push({...original,lat,lon,city:'Pruszków',tests:original.tests.map(test => originalTests[test])});
+      }
+    }
+    mapPlaces = rows.map(item => ({...item, search:facilityNormalize(
+      [item.name,item.provider,item.address,item.city,...item.tests,
+       item.tests.some(test => facilityAliases['Badania krwi'].includes(test)) ? 'badania krwi' : ''].join(' '))}));
+    return mapPlaces;
+  }).catch(error => {
+    mapLoad = null;
+    throw error;
+  });
+  return mapLoad;
+}
+
+function facilityResults() {
+  const panel = view.querySelector('.facility-browser');
+  if (!panel || !mapPlaces) return;
+  const terms = facilityNormalize(facilityFilters.query).trim().split(/\s+/).filter(Boolean)
+    .map(term => facilityQueryAliases[term] || term);
+  const city = facilityNormalize(facilityFilters.city).trim();
+  const test = facilityFilters.test;
+  const results = mapPlaces.filter(item =>
+    (!city || facilityNormalize(item.city).includes(city)) &&
+    (!facilityFilters.type || item.types.includes(facilityFilters.type)) &&
+    (!test || (facilityAliases[test] || [test]).some(label => item.tests.includes(label))) &&
+    terms.every(term => item.search.includes(term)));
+  facilityFilteredPoints = results.filter(item => Number.isFinite(item.lat) && Number.isFinite(item.lon));
+  panel.querySelector('#facility-count').textContent = results.length.toLocaleString('pl-PL') + ' wyników · ' +
+    facilityFilteredPoints.length.toLocaleString('pl-PL') + ' na mapie';
+  const list = panel.querySelector('#facility-results');
+  const visible = results.slice(0,facilityPageSize);
+  const selectedResult = results.find(item => item.id === mapFacilityId);
+  if (selectedResult && !visible.includes(selectedResult)) visible.unshift(selectedResult);
+  list.innerHTML = visible.map(item => {
+    const selected = item.id === mapFacilityId;
+    const saved = state.preferredClinic?.name === item.name && state.preferredClinic.address === item.address;
+    return '<article class="facility-card' + (selected ? ' current' : '') + '"><button class="facility-result-title" type="button" data-map-facility="' +
+      item.id + '" aria-pressed="' + selected + '">' + escapeHtml(item.name) + '</button><p>' +
+      escapeHtml([item.city,item.address].filter(Boolean).join(' · ')) + '</p><p class="muted">' +
+      escapeHtml(item.tests.slice(0,4).join(' · ')) + '</p><div class="facility-result-details"' + (selected ? '' : ' hidden') + '>' +
+      facilityContact(item) + '<div class="actions"><a href="' + facilityNavigation(item) + '" target="_blank" rel="noopener noreferrer">Dojazd</a>' +
+      (item.source ? '<a href="' + escapeHtml(item.source) + '" target="_blank" rel="noopener noreferrer">Strona placówki</a>' : '') +
+      '<button type="button" data-prefer-facility="' + item.id + '">' + (saved ? 'Moja placówka ✓' : 'Ustaw jako moją placówkę') +
+      '</button></div>' + (!Number.isFinite(item.lat) ? '<p class="muted">Brak dopasowanego punktu adresowego.</p>' : '') +
+      '</div></article>';
+  }).join('') || '<p class="muted">Brak wyników. Zmień miejscowość, badanie lub typ placówki.</p>';
+  if (results.length > facilityPageSize) list.insertAdjacentHTML('beforeend','<button type="button" data-facility-more>Pokaż kolejne wyniki</button>');
+  if (facilityLeaflet) drawFacilityMarkers(facilityFilteredPoints);
+}
+
+function drawFacilityMarkers(items) {
+  facilityMarkers.clearLayers();
+  const map = facilityLeaflet;
+  const buckets = new Map();
+  const zoom = map.getZoom();
+  for (const item of items) {
+    const latlng = [item.lat,item.lon];
+    if (!map.getBounds().pad(.1).contains(latlng)) continue;
+    const point = map.latLngToContainerPoint(latlng);
+    const key = zoom < 15 ? Math.floor(point.x/48) + ':' + Math.floor(point.y/48) :
+      item.lat.toFixed(5) + ':' + item.lon.toFixed(5);
+    if (!buckets.has(key)) buckets.set(key,[]);
+    buckets.get(key).push(item);
+  }
+  for (const bucket of buckets.values()) {
+    const item = bucket[0];
+    const count = bucket.length;
+    const active = bucket.some(place => place.id === mapFacilityId);
+    const icon = L.divIcon({className:'zr-map-marker' + (active ? ' active' : '') + (count > 1 ? ' cluster' : ''),
+      html:count > 1 ? String(count) : '+',iconSize:[30,30],iconAnchor:[15,15]});
+    const marker = L.marker([item.lat,item.lon],{icon,title:count > 1 ? count + ' placówek' : item.name}).addTo(facilityMarkers);
+    marker.on('click',() => {
+      if (count > 1 && zoom < 15) {
+        map.fitBounds(bucket.map(place => [place.lat,place.lon]),{maxZoom:16,padding:[35,35]});
+        return;
+      }
+      const content = document.createElement('div');
+      for (const place of bucket) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.mapFacility = place.id;
+        button.textContent = place.name;
+        content.append(button);
+      }
+      marker.bindPopup(content,{maxHeight:225}).openPopup();
+    });
+  }
+}
+
 function facilityMap() {
-  const listed = facilities.filter(item => (!facilityFilters.type || item.types.includes(facilityFilters.type)) &&
-    (!facilityFilters.test || item.tests.includes(facilityFilters.test)));
-  const selected = listed.find(item => item.id === mapFacilityId) || listed[0];
+  facilityLeaflet?.remove();
+  facilityLeaflet = null;
   const options = (values,active) => Object.entries(values).map(([key,label]) =>
     '<option value="' + key + '"' + (active === key ? ' selected' : '') + '>' + label + '</option>').join('');
-  const mapQuery = selected ? selected.name + ', ' + selected.address : 'Pruszków, Polska';
-  const mapSrc = 'https://maps.google.com/maps?q=' + encodeURIComponent(mapQuery) + '&z=15&output=embed';
-  const cards = listed.map(item => '<article class="facility-card' + (item === selected ? ' current' : '') + '"><h3>' +
-    escapeHtml(item.name) + '</h3><p>' + escapeHtml(item.address) + '</p><p class="muted">' +
-    item.tests.map(test => facilityTests[test]).join(' · ') + '</p>' + facilityContact(item) +
-    '<div class="actions"><button type="button" data-map-facility="' + item.id + '" aria-pressed="' + (item === selected) + '">Pokaż na mapie</button>' +
-    '<button type="button" data-prefer-facility="' + item.id + '">' + (state.preferredClinic?.address === item.address ? 'Wybrana placówka' : 'Ustaw jako moją placówkę') +
-    '</button><a class="button" href="' + item.source + '" target="_blank" rel="noopener noreferrer">Strona placówki</a></div></article>').join('');
   const saved = state.preferredClinic;
-  view.innerHTML = '<section class="panel"><h2>Mapa placówek</h2><p class="muted">Sprawdzone placówki w Pruszkowie. Dostępność konkretnego badania potwierdź w rejestracji.</p>' +
-    '<div class="health-fields"><label>Typ placówki<select id="facility-type"><option value="">Wszystkie typy</option>' +
-    options(facilityTypes,facilityFilters.type) + '</select></label><label>Badanie<select id="facility-test"><option value="">Wszystkie badania</option>' +
-    options(facilityTests,facilityFilters.test) + '</select></label></div>' +
-    '<div class="facility-map-grid"><div class="facility-list">' + (cards || '<p>Brak placówek pasujących do obu filtrów.</p>') + '</div>' +
-    '<div><iframe class="facility-map" title="Mapa: ' + escapeHtml(mapQuery) + '" src="' + escapeHtml(mapSrc) +
-    '" loading="lazy" referrerpolicy="no-referrer"></iframe><a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&amp;query=' +
-    encodeURIComponent(mapQuery) + '">Otwórz mapę w nowej karcie</a></div></div></section>' +
+  view.innerHTML = '<section class="panel facility-browser"><div class="facility-heading"><div><h2>Mapa placówek</h2>' +
+    '<p class="muted">Znajdź placówkę lub badanie w województwie mazowieckim.</p></div>' +
+    '<button type="button" data-facility-fit>Pokaż wyniki na mapie</button></div>' +
+    '<div class="facility-map-grid"><aside class="facility-sidebar"><div class="facility-filters">' +
+    '<label>Czego szukasz?<input type="search" id="facility-query" placeholder="np. USG, rezonans, nazwa przychodni" value="' + escapeHtml(facilityFilters.query) + '"></label>' +
+    '<label>Miejscowość<input type="search" id="facility-city" list="facility-cities" placeholder="np. Pruszków" value="' + escapeHtml(facilityFilters.city) + '"></label><datalist id="facility-cities"></datalist>' +
+    '<label>Rodzaj placówki<select id="facility-type"><option value="">Wszystkie placówki</option>' +
+    options(facilityTypes,facilityFilters.type) + '</select></label>' +
+    '<label>Badanie lub usługa<select id="facility-test"><option value="">Wszystkie badania</option>' +
+    options(Object.fromEntries(facilityTests.map(label => [label,label])),facilityFilters.test) + '</select></label>' +
+    '<div class="facility-count-row"><strong id="facility-count" role="status">Wczytuję placówki…</strong><button type="button" data-facility-reset>Wyczyść</button></div></div>' +
+    '<div id="facility-results" class="facility-list"></div></aside><div id="facilities-map" class="facility-map" role="region" aria-label="Interaktywna mapa placówek"></div></div>' +
+    '<p class="muted facility-source"><a href="https://rpwdl2.ezdrowie.gov.pl/wyszukiwarka" target="_blank" rel="noopener">Rejestr RPWDL</a> · ' +
+    '<a href="https://www.geoportal.gov.pl/pl/dane/panstwowy-rejestr-granic-prg/" target="_blank" rel="noopener">Adresy PRG</a> · ' +
+    'Dostępność badania potwierdź w rejestracji.</p></section>' +
     '<section class="panel"><h3>Moja przychodnia</h3>' +
     (saved ? '<p><strong>' + escapeHtml(saved.name) + '</strong> · ' + escapeHtml(saved.address) + '</p><button type="button" data-clear-facility>Usuń wybór</button>' : '') +
     '<details class="facility-custom"><summary>Wpisz własną placówkę</summary><form id="facility-custom"><div class="health-fields">' +
     '<label>Nazwa<input name="name" required maxlength="120"></label><label>Adres<input name="address" required maxlength="160"></label>' +
     '<label>E-mail<input name="email" type="email" maxlength="160"></label><label>Telefon<input name="phone" type="tel" maxlength="40"></label></div>' +
     '<div class="actions"><button type="button" class="primary" data-save-custom-facility>Zapisz moją placówkę</button></div></form></details></section>';
+  const element = view.querySelector('#facilities-map');
+  if (window.L) {
+    facilityLeaflet = L.map(element,{scrollWheelZoom:false}).setView([52.20,21.03],8);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(facilityLeaflet);
+    facilityMarkers = L.layerGroup().addTo(facilityLeaflet);
+    facilityLeaflet.on('moveend',() => drawFacilityMarkers(facilityFilteredPoints));
+    facilityLeaflet.on('focus',() => facilityLeaflet?.scrollWheelZoom.enable());
+    facilityLeaflet.on('blur',() => facilityLeaflet?.scrollWheelZoom.disable());
+  } else {
+    element.textContent = 'Mapa jest chwilowo niedostępna. Możesz korzystać z listy wyników.';
+  }
+  loadFacilityData().then(rows => {
+    if (!element.isConnected) return;
+    const cities = [...new Set(rows.map(item => item.city).filter(Boolean))].sort((a,b) => a.localeCompare(b,'pl'));
+    view.querySelector('#facility-cities').replaceChildren(...cities.map(city => new Option(city)));
+    facilityResults();
+  }).catch(() => {
+    if (!element.isConnected) return;
+    view.querySelector('#facility-count').textContent = 'Nie udało się wczytać placówek.';
+    view.querySelector('#facility-results').innerHTML = '<button type="button" data-facility-retry>Spróbuj ponownie</button>';
+  });
+}
+
+function updateFacilityFilter(target) {
+  facilityFilters[target.id.slice('facility-'.length)] = target.value;
+  facilityPageSize = 30;
+  mapFacilityId = '';
+  facilityResults();
+}
+
+function fitFacilityResults() {
+  if (!facilityLeaflet || !facilityFilteredPoints.length) return;
+  facilityLeaflet.fitBounds(facilityFilteredPoints.map(item => [item.lat,item.lon]),{maxZoom:15,padding:[30,30]});
 }
 function render() {
+  if (page !== 'facilities' && facilityLeaflet) {
+    facilityLeaflet.remove();
+    facilityLeaflet = null;
+  }
   pendingLabFile = '';
   labFileRevision++;
   hidePackagePreview();
@@ -1533,6 +1717,10 @@ view.addEventListener('toggle', event => {
   if (panel) purchaseCalendarState(panel.dataset.infoEditor).open = event.target.open;
 }, true);
 view.addEventListener('input', event => {
+  if (['facility-query','facility-city'].includes(event.target.id)) {
+    updateFacilityFilter(event.target);
+    return;
+  }
   if (event.target.id !== 'patientName') return;
   patientName = event.target.value;
   view.querySelector('#printedPatient').textContent = patientName.trim() || 'Do uzupełnienia';
@@ -1546,11 +1734,9 @@ view.addEventListener('paste', event => {
   if (file) void selectLabFile(file);
 });
 view.addEventListener('change', event => {
-  if (event.target.id === 'facility-type' || event.target.id === 'facility-test') {
-    const id = event.target.id;
-    facilityFilters[id === 'facility-type' ? 'type' : 'test'] = event.target.value;
-    facilityMap();
-    view.querySelector('#' + id)?.focus();
+  if (['facility-type','facility-test'].includes(event.target.id)) {
+    updateFacilityFilter(event.target);
+    fitFacilityResults();
     return;
   }
   if (event.target.id === 'lab-file') { void selectLabFile(event.target.files[0]); return; }
@@ -1754,19 +1940,37 @@ view.addEventListener('click', async event => {
     box.textContent = button.dataset.healthDelete ? 'Usunięto wpis.' : 'Zapisano wpis.';
     return;
   }
+  if ('facilityRetry' in button.dataset) { facilityMap(); return; }
+  if ('facilityReset' in button.dataset) {
+    Object.assign(facilityFilters,{query:'',city:'',type:'',test:''});
+    mapFacilityId = '';
+    facilityPageSize = 30;
+    facilityMap();
+    return;
+  }
+  if ('facilityMore' in button.dataset) { facilityPageSize += 30; facilityResults(); return; }
+  if ('facilityFit' in button.dataset) { fitFacilityResults(); return; }
   if (button.dataset.mapFacility) {
     mapFacilityId = button.dataset.mapFacility;
-    facilityMap();
-    view.querySelector('[data-map-facility="' + mapFacilityId + '"]')?.focus();
+    const match = mapPlaces?.find(item => item.id === mapFacilityId);
+    if (facilityLeaflet && Number.isFinite(match?.lat)) {
+      facilityLeaflet.closePopup();
+      facilityLeaflet.setView([match.lat,match.lon],16);
+    }
+    facilityResults();
+    const card = view.querySelector('.facility-card.current');
+    card?.scrollIntoView({block:'nearest'});
+    card?.querySelector('button')?.focus({preventScroll:true});
     return;
   }
   if (button.dataset.preferFacility || 'saveCustomFacility' in button.dataset || 'clearFacility' in button.dataset) {
     let preferredClinic = null;
     if (button.dataset.preferFacility) {
-      const match = facilities.find(item => item.id === button.dataset.preferFacility);
+      const match = mapPlaces?.find(item => item.id === button.dataset.preferFacility);
       if (!match) return;
       const {name,address,email,phones} = match;
-      preferredClinic = {name,address,email,phones};
+      preferredClinic = {name,address,email:/^[^\s@:]+@[^\s@:]+\.[^\s@:]+$/.test(email) ? email : '',
+        phones:phones.flatMap(phone => phone.split(/[,;\/]/)).map(phone => phone.trim()).filter(phone => /^[+\d ()-]+$/.test(phone))};
     } else if ('saveCustomFacility' in button.dataset) {
       const form = button.closest('form');
       if (!form.reportValidity()) return;
