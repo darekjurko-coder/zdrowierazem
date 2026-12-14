@@ -478,9 +478,9 @@ main.facility-workspace{max-width:none;padding-inline:clamp(12px,1.8vw,32px)}
 
 </aside>
 <div class="workspace">
-<div class="context-bar"><span>Zdrowie Razem <span aria-hidden="true">/</span> <strong id="activeSection">Naszykuj lekarstwa</strong></span><div class="account-actions"><div id="clinic-header" class="clinic-header" hidden></div><button type="button" id="guest-to-google" class="primary">Zaloguj się i przenieś dane</button><button type="button" id="copy-guest-data" class="primary" hidden>Przenieś dane gościa</button><span class="local-status" id="active-account">Gość</span><button id="entry-back" class="entry-back" type="button">Wyloguj się</button></div></div>
+<div class="context-bar"><span>Zdrowie Razem <span aria-hidden="true">/</span> <strong id="activeSection">Naszykuj lekarstwa</strong></span><div class="account-actions"><div id="clinic-header" class="clinic-header" hidden></div><button type="button" id="cloud-sync" hidden>Włącz synchronizację</button><button type="button" id="guest-to-google" class="primary">Zaloguj się i przenieś dane</button><button type="button" id="copy-guest-data" class="primary" hidden>Przenieś dane gościa</button><span class="local-status" id="active-account">Gość</span><button id="entry-back" class="entry-back" type="button">Wyloguj się</button></div></div>
 <main id="main" tabindex="-1">
-<section id="view"></section><p id="status" role="status"></p>
+<p id="cloud-sync-status" role="status" hidden></p><section id="view"></section><p id="status" role="status"></p>
 <p id="storageNotice" class="notice" role="status" hidden></p>
 <details class="panel backup-panel">
 <summary>Kopia danych</summary>
@@ -745,6 +745,7 @@ function save(next) {
     document.querySelector('.backup-panel').open = true;
   }
   state = next;
+  if (accountSyncId) { accountLocalLoaded = true; queueCloudSync(); }
   return true;
 }
 function isPurchaseDate(date) {
@@ -3127,6 +3128,7 @@ function openGoogleAccount(account) {
   signedInGoogle = true;
   key = guestStorageKey + ':google:' + account.id;
   const accountData = loadLocalHealthData(key);
+  accountLocalLoaded = Boolean(accountData);
   state = accountData || {meds:[],taken:{},clinic:'',homeKit:[],measurements:[],labResults:[]};
   document.querySelector('#active-account').textContent = account.label || 'Konto Google';
   const migrate = document.querySelector('#copy-guest-data');
@@ -3142,6 +3144,11 @@ function openGoogleAccount(account) {
   page = location.hash === '#moje-leki' ? 'meds' : 'today';
   render();
   showApp(true,false);
+  accountSyncId = account.id;
+  syncButton.hidden = false;
+  syncNotice.hidden = false;
+  if (readCloudSyncBase()) syncButton.textContent = "Synchronizuj";
+  void syncHealthData(false);
   if (transferRequested && !migrate.hidden) {
     status.textContent = 'Zalogowano przez Google. Kliknij „Przenieś dane gościa”, aby skopiować wpisy.';
     migrate.focus({preventScroll:true});
@@ -3206,6 +3213,113 @@ document.querySelector('#copy-guest-data').addEventListener('click',() => {
   status.textContent = storageNotice.hidden ? 'Skopiowano dane do bieżącego konta w tej przeglądarce.' :
     'Wczytano dane w tym widoku. Pobierz kopię, aby zachować zmiany.';
 });
+
+
+let accountSyncId = '';
+let accountSyncTimer;
+let accountSyncBusy = false;
+let accountSyncApplying = false;
+let accountLocalLoaded = false;
+const syncButton = document.querySelector('#cloud-sync');
+const syncNotice = document.querySelector('#cloud-sync-status');
+
+const syncDigest = async value => {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
+    byte => byte.toString(16).padStart(2,'0')).join('');
+};
+
+function readCloudSyncBase() {
+  try {
+    const base = JSON.parse(localStorage.getItem(key + ':cloud'));
+    return Number.isSafeInteger(base?.revision) && base.revision > 0 &&
+      /^[a-f0-9]{64}$/.test(base.digest) ? base : null;
+  } catch { return null; }
+}
+
+function rememberCloudSync(revision,digest) {
+  try { localStorage.setItem(key + ':cloud',JSON.stringify({revision,digest})); }
+  catch { syncNotice.textContent = 'Zapisano na koncie. Przeglądarka nie zapisała informacji o synchronizacji.'; }
+}
+
+function queueCloudSync() {
+  if (!accountSyncId || accountSyncApplying || !readCloudSyncBase()) return;
+  syncNotice.textContent = 'Zmiany zapisane lokalnie · synchronizacja oczekuje';
+  clearTimeout(accountSyncTimer);
+  accountSyncTimer = setTimeout(() => void syncHealthData(false),750);
+}
+
+async function syncHealthData(enable) {
+  if (!accountSyncId || accountSyncBusy) return;
+  const account = accountSyncId;
+  accountSyncBusy = true;
+  syncButton.disabled = true;
+  syncNotice.textContent = 'Sprawdzam zapis na koncie…';
+  const base = readCloudSyncBase();
+  const request = async body => {
+    const headers = {'X-ZR-Account':account};
+    if (body) headers['Content-Type'] = 'application/json';
+    const response = await fetch('./health-sync.php',{cache:'no-store',headers,
+      ...(body ? {method:'POST',body:JSON.stringify(body)} : {})});
+    if (!response.ok) throw new Error(String(response.status));
+    return response.json();
+  };
+  try {
+    const remote = await request();
+    if (account !== accountSyncId) return;
+    if (!Number.isSafeInteger(remote.revision) || remote.revision < 0 ||
+        (remote.revision ? !validBackup(remote.data) : remote.data !== null)) throw new Error('invalid');
+    const before = state;
+    const local = snapshot(before);
+    const digest = await syncDigest(local);
+    const remoteDigest = remote.revision ? await syncDigest(remote.data) : '';
+    if (remote.revision && remoteDigest === digest) {
+      rememberCloudSync(remote.revision,digest);
+    } else if (remote.revision && (!accountLocalLoaded || (!base && !hasSavedHealthData(local)) || (base && digest === base.digest))) {
+      if (state !== before || document.querySelector('dialog[open]') ||
+          (view.contains(document.activeElement) && document.activeElement.matches('input,textarea,select'))) {
+        syncNotice.textContent = 'Nowsze dane czekają. Po zakończeniu edycji kliknij „Synchronizuj”.';
+        return;
+      }
+      accountSyncApplying = true;
+      save(remote.data);
+      accountSyncApplying = false;
+      rememberCloudSync(remote.revision,remoteDigest);
+      document.querySelector('#copy-guest-data').hidden = hasSavedHealthData(remote.data);
+      render();
+    } else if ((!remote.revision && !base && enable && hasSavedHealthData(local)) ||
+               (base && base.revision === remote.revision && digest !== base.digest && accountLocalLoaded)) {
+      const updated = await request({revision:remote.revision,data:local});
+      if (updated.revision !== remote.revision + 1) throw new Error('invalid');
+      rememberCloudSync(updated.revision,digest);
+    } else if (remote.revision || base) {
+      syncNotice.textContent = 'Różne dane na urządzeniach. Zachowano obie kopie. Synchronizacja wstrzymana.';
+      return;
+    } else {
+      syncNotice.textContent = hasSavedHealthData(local) ? 'Dane lokalne · możesz włączyć synchronizację.' : 'Na tym koncie nie ma jeszcze danych do synchronizacji.';
+      return;
+    }
+    syncButton.textContent = 'Synchronizuj';
+    syncNotice.textContent = 'Zsynchronizowano';
+    if (state !== before && state !== remote.data) queueCloudSync();
+  } catch (error) {
+    syncNotice.textContent = error.message === '409' ?
+      'Dane zmieniły się na innym urządzeniu. Zachowano lokalną kopię. Kliknij „Synchronizuj”.' :
+      error.message === '401' ? 'Sesja wygasła. Dane są w tej przeglądarce. Zaloguj się ponownie.' :
+      'Brak połączenia z zapisem na koncie. Dane pozostają w tej przeglądarce.';
+  } finally {
+    accountSyncBusy = false;
+    syncButton.disabled = false;
+  }
+}
+
+syncButton.addEventListener('click',() => {
+  const enabled = Boolean(readCloudSyncBase());
+  if (!enabled && hasSavedHealthData(state) &&
+      !confirm('Zapisać leki, pomiary, badania i załączniki z tego profilu na prywatnym koncie Zdrowie Razem, aby były dostępne na innych urządzeniach?')) return;
+  void syncHealthData(true);
+});
+window.addEventListener('online',() => { if (accountSyncId) void syncHealthData(false); });
 
 render();
 void startGoogleLogin();
